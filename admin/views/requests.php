@@ -82,6 +82,8 @@ $date_to        = sanitize_text_field($_GET['date_to']   ?? '');
 $selected_client = (int)($_GET['client_id'] ?? 0);
 $selected_niche  = sanitize_text_field($_GET['niche'] ?? '');
 $search_query   = isset($_GET['req_search']) ? sanitize_text_field($_GET['req_search']) : '';
+$has_php_filters = ($status_filter !== '' || $search_query !== '');
+$has_active_filters = $has_php_filters || $selected_client || $selected_niche || $date_from || $date_to;
 $filter_statuses = [
     ''                => __('All Statuses', 'the-admin-vault'),
     'pending_payment' => __('Payment Pending', 'the-admin-vault'),
@@ -92,25 +94,31 @@ $filter_statuses = [
     'completed'       => __('Completed', 'the-admin-vault'),
     'archived'        => __('Archived', 'the-admin-vault'),
 ];
+$requests_form_action = tav_get_dashboard_view_url('requests');
 ?>
 <!-- Search and Filters Bar -->
-<div class="tav-requests-toolbar">
-    <form method="GET" class="tav-requests-search-form">
-        <input type="hidden" name="page" value="<?php echo esc_attr($current_page_slug); ?>">
-        <input type="hidden" name="view" value="requests">
+<div class="tav-requests-toolbar" id="tav-requests-toolbar">
+    <form method="get" action="<?php echo esc_url($requests_form_action); ?>" class="tav-requests-search-form">
+        <?php tav_render_dashboard_form_hiddens('requests'); ?>
         <?php if ($status_filter): ?><input type="hidden" name="status_filter" value="<?php echo esc_attr($status_filter); ?>"><?php endif; ?>
         <?php if ($selected_client): ?><input type="hidden" name="client_id" value="<?php echo esc_attr($selected_client); ?>"><?php endif; ?>
         <?php if ($selected_niche): ?><input type="hidden" name="niche" value="<?php echo esc_attr($selected_niche); ?>"><?php endif; ?>
+        <?php if ($date_from): ?><input type="hidden" name="date_from" value="<?php echo esc_attr($date_from); ?>"><?php endif; ?>
+        <?php if ($date_to): ?><input type="hidden" name="date_to" value="<?php echo esc_attr($date_to); ?>"><?php endif; ?>
         <div class="tav-search-input-wrap">
             <svg class="tav-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="11" cy="11" r="8"></circle>
                 <path d="m21 21-4.35-4.35"></path>
             </svg>
-            <input type="text" name="req_search" value="<?php echo esc_attr($search_query); ?>" placeholder="<?php esc_attr_e('Search', 'the-admin-vault'); ?>" class="tav-search-input">
+            <input type="search" name="req_search" value="<?php echo esc_attr($search_query); ?>" placeholder="<?php esc_attr_e('Search by project or client…', 'the-admin-vault'); ?>" class="tav-search-input" autocomplete="off" enterkeyhint="search">
+            <?php if ($search_query !== ''): ?>
+                <a href="<?php echo esc_url(tav_requests_filter_url(['req_search' => ''])); ?>" class="tav-search-clear tav-requests-nav" aria-label="<?php esc_attr_e('Clear search', 'the-admin-vault'); ?>">&times;</a>
+            <?php endif; ?>
         </div>
+        <button type="submit" class="tav-search-submit"><?php esc_html_e('Search', 'the-admin-vault'); ?></button>
     </form>
     
-    <button type="button" class="tav-filters-toggle" id="tav-toggle-filters">
+    <button type="button" class="tav-filters-toggle<?php echo ($has_active_filters || $status_filter) ? ' active' : ''; ?>" id="tav-toggle-filters" aria-expanded="<?php echo $has_active_filters ? 'true' : 'false'; ?>" aria-controls="tav-advanced-filters">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
         </svg>
@@ -119,10 +127,9 @@ $filter_statuses = [
 </div>
 
 <!-- Collapsible Advanced Filters -->
-<div class="tav-advanced-filters" id="tav-advanced-filters" style="display: none;">
-    <form method="GET" class="tav-filters-form">
-        <input type="hidden" name="page" value="<?php echo esc_attr($current_page_slug); ?>">
-        <input type="hidden" name="view" value="requests">
+<div class="tav-advanced-filters" id="tav-advanced-filters" style="display: <?php echo $has_active_filters ? 'block' : 'none'; ?>;" data-default-open="<?php echo $has_active_filters ? '1' : '0'; ?>">
+    <form method="get" action="<?php echo esc_url($requests_form_action); ?>" class="tav-filters-form">
+        <?php tav_render_dashboard_form_hiddens('requests'); ?>
         <?php if ($search_query): ?><input type="hidden" name="req_search" value="<?php echo esc_attr($search_query); ?>"><?php endif; ?>
         
         <div class="tav-filter-group">
@@ -179,7 +186,7 @@ $filter_statuses = [
         <div class="tav-filter-actions">
             <button type="submit" class="tav-btn-filter"><?php esc_html_e('Apply Filters', 'the-admin-vault'); ?></button>
             <?php if ($status_filter || $selected_client || $selected_niche || $date_from || $date_to): ?>
-                <a href="<?php echo esc_url(tav_get_dashboard_view_url('requests', $search_query ? ['req_search' => $search_query] : [])); ?>" class="tav-btn-clear"><?php esc_html_e('Clear', 'the-admin-vault'); ?></a>
+                <a href="<?php echo esc_url(tav_requests_filter_url(['status_filter' => '', 'client_id' => 0, 'niche' => '', 'date_from' => '', 'date_to' => ''])); ?>" class="tav-btn-clear tav-requests-nav"><?php esc_html_e('Clear filters', 'the-admin-vault'); ?></a>
             <?php endif; ?>
         </div>
     </form>
@@ -187,6 +194,12 @@ $filter_statuses = [
 
 <form method="POST" id="tav-bulk-form">
 <?php wp_nonce_field('tav_bulk_requests', 'tav_bulk_nonce'); ?>
+
+<div class="tav-requests-results" id="tav-requests-results">
+    <div class="tav-requests-loading" id="tav-requests-loading" aria-hidden="true">
+        <span class="tav-requests-spinner" aria-hidden="true"></span>
+        <span class="tav-requests-loading-text"><?php esc_html_e('Loading…', 'the-admin-vault'); ?></span>
+    </div>
 
 <div class="tav-boutique-table-wrap tav-requests-table-wrap">
     <table class="tav-boutique-table tav-requests-table">
@@ -205,79 +218,95 @@ $filter_statuses = [
             global $wpdb;
             $paged = max(1, (int)($_GET['paged'] ?? 1));
             $posts_per_page = 10;
-            $request_cpt = 'request'; 
+            $request_cpt = 'request';
             $client_filter = isset($_GET['client_id']) ? (int)$_GET['client_id'] : 0;
-            
+
             $query_args = [
-                'post_type' => $request_cpt,
-                'post_status' => 'any',
-                'posts_per_page' => $posts_per_page,
-                'paged' => $paged,
-                'orderby' => 'date',
-                'order' => 'DESC',
+                'post_type'      => $request_cpt,
+                'post_status'    => 'any',
+                'orderby'        => 'date',
+                'order'          => 'DESC',
+                'meta_query'     => [
+                    [
+                        'key'     => 'status',
+                        'compare' => 'EXISTS',
+                    ],
+                ],
             ];
 
-            // Search filter
-            if (!empty($search_query)) {
-                $query_args['s'] = $search_query;
-            }
-
-            // Client filter (from dropdown; also accepts legacy URL param from clients view)
             $active_client = $selected_client ?: $client_filter;
             if ($active_client) {
                 $query_args['author'] = $active_client;
             }
 
-            // Status filter
-            if (!empty($status_filter)) {
-                $query_args['meta_query'][] = [
-                    'key'     => 'status',
-                    'value'   => $status_filter,
-                    'compare' => '=',
-                ];
-            }
-
-            // Niche filter
             if ($selected_niche) {
-                $query_args['tax_query'][] = [
-                    'taxonomy' => 'vs_niche',
-                    'field'    => 'slug',
-                    'terms'    => $selected_niche,
+                $query_args['tax_query'] = [
+                    [
+                        'taxonomy' => 'vs_niche',
+                        'field'    => 'slug',
+                        'terms'    => $selected_niche,
+                    ],
                 ];
             }
 
-            // Date range filter
             if ($date_from || $date_to) {
                 $date_query = ['inclusive' => true];
-                if ($date_from) $date_query['after']  = $date_from . ' 00:00:00';
-                if ($date_to)   $date_query['before'] = $date_to   . ' 23:59:59';
+                if ($date_from) {
+                    $date_query['after'] = $date_from . ' 00:00:00';
+                }
+                if ($date_to) {
+                    $date_query['before'] = $date_to . ' 23:59:59';
+                }
                 $query_args['date_query'] = [$date_query];
             }
 
-
-            // Custom sorting: Paid requests first, then by date
-            $sort_by_paid = function($orderby) use ($wpdb) {
+            $sort_by_paid = static function ($orderby) use ($wpdb) {
                 return "CASE WHEN {$wpdb->postmeta}.meta_value = 'paid' THEN 0 ELSE 1 END ASC, {$wpdb->posts}.post_date DESC";
             };
 
-            $query_args['meta_query'] = [
-                'relation' => 'AND',
-                [
-                    'key' => 'status',
-                    'compare' => 'EXISTS',
-                ]
-            ];
+            if ($has_php_filters) {
+                $query_args['posts_per_page'] = -1;
+                add_filter('posts_orderby', $sort_by_paid);
+                $req_query = new WP_Query($query_args);
+                remove_filter('posts_orderby', $sort_by_paid);
 
-            add_filter('posts_orderby', $sort_by_paid);
-            $req_query = new WP_Query($query_args);
-            remove_filter('posts_orderby', $sort_by_paid);
-            
-            $total_items = $req_query->found_posts;
-            $total_pages = $req_query->max_num_pages;
+                $matched = array_values(array_filter(
+                    $req_query->posts,
+                    static function ($req) use ($search_query, $status_filter) {
+                        if ($search_query !== '' && !tav_request_matches_search($req->ID, $search_query)) {
+                            return false;
+                        }
+                        if ($status_filter !== '' && tav_get_request_status($req->ID) !== $status_filter) {
+                            return false;
+                        }
 
-            if ($req_query->have_posts()):
-                while ($req_query->have_posts()): $req_query->the_post();
-                    $req_id = get_the_ID();
+                        return true;
+                    }
+                ));
+                wp_reset_postdata();
+
+                $matched = tav_sort_requests_by_paid_first($matched);
+                $total_items = count($matched);
+                $total_pages = max(1, (int) ceil($total_items / $posts_per_page));
+                $paged = min($paged, $total_pages);
+                $page_requests = array_slice($matched, ($paged - 1) * $posts_per_page, $posts_per_page);
+            } else {
+                $query_args['posts_per_page'] = $posts_per_page;
+                $query_args['paged'] = $paged;
+                add_filter('posts_orderby', $sort_by_paid);
+                $req_query = new WP_Query($query_args);
+                remove_filter('posts_orderby', $sort_by_paid);
+
+                $page_requests = $req_query->posts;
+                $total_items = (int) $req_query->found_posts;
+                $total_pages = max(1, (int) $req_query->max_num_pages);
+                wp_reset_postdata();
+            }
+
+            if (!empty($page_requests)):
+                foreach ($page_requests as $post):
+                    setup_postdata($post);
+                    $req_id = $post->ID;
                     
                     // Project Name: Try to find it from available data
                     $post_obj = get_post($req_id);
@@ -311,19 +340,13 @@ $filter_statuses = [
                     $author_id = get_the_author_meta('ID');
                     $client_name = get_the_author_meta('display_name') ?: 'Unknown';
 
-                    // Status: 'status' meta (ACF)
-                    $status = get_field('status') ?: 'pending';
-                    
+                    // Status matches table badge logic (effective status).
+                    $status = tav_get_request_status($req_id);
+
                     // Dates
                     $date_submitted = get_the_date('Y-m-d');
                     $due_date_raw = get_post_meta($req_id, 'due_date', true);
                     $due_date = !empty($due_date_raw) ? date('Y-m-d', strtotime($due_date_raw)) : '—';
-                    
-                    // Custom Logic for auto assigned status
-                    $client_selected = get_field('client_selected_storytellers', $req_id) ?: get_post_meta($req_id, 'client_selected_storytellers', true);
-                    if (!empty($client_selected)) {
-                        $status = 'assigned';
-                    }
 
                     // Map each status to unique label and class
                     $status_config = [
@@ -456,7 +479,7 @@ $filter_statuses = [
                         </td>
                     </tr>
             <?php
-                endwhile;
+                endforeach;
                 wp_reset_postdata();
             else:
             ?>
@@ -481,7 +504,7 @@ $filter_statuses = [
     </span>
     <div class="tav-pagination-buttons">
         <?php if ($paged > 1): ?>
-            <a href="<?php echo esc_url(add_query_arg('paged', $paged - 1)); ?>" class="tav-pagination-btn tav-pagination-prev">
+            <a href="<?php echo esc_url(tav_requests_filter_url(['paged' => $paged - 1])); ?>" class="tav-pagination-btn tav-pagination-prev tav-requests-nav">
                 <?php esc_html_e('Previous', 'the-admin-vault'); ?>
             </a>
         <?php else: ?>
@@ -491,7 +514,7 @@ $filter_statuses = [
         <?php endif; ?>
         
         <?php if ($paged < $total_pages): ?>
-            <a href="<?php echo esc_url(add_query_arg('paged', $paged + 1)); ?>" class="tav-pagination-btn tav-pagination-next">
+            <a href="<?php echo esc_url(tav_requests_filter_url(['paged' => $paged + 1])); ?>" class="tav-pagination-btn tav-pagination-next tav-requests-nav">
                 <?php esc_html_e('Next', 'the-admin-vault'); ?>
             </a>
         <?php else: ?>
@@ -501,18 +524,19 @@ $filter_statuses = [
         <?php endif; ?>
     </div>
 </div>
+</div><!-- /.tav-requests-results -->
 </form><!-- /tav-bulk-form -->
 
 <?php
 /* ─────────────────────────────────────────────────────────────
  * Pre-rendered "View Brief" modals for NON-assigned requests
  * ───────────────────────────────────────────────────────────── */
-if ($req_query->have_posts()) :
-    $req_query->rewind_posts();
-    while ($req_query->have_posts()) : $req_query->the_post();
-        $brief_req_id = get_the_ID();
+if (!empty($page_requests)) :
+    foreach ($page_requests as $post) :
+        setup_postdata($post);
+        $brief_req_id = $post->ID;
 
-        $brief_status = get_post_meta($brief_req_id, 'status', true);
+        $brief_status = tav_get_request_status($brief_req_id);
         $brief_client_selected = get_field('client_selected_storytellers', $brief_req_id) ?: get_post_meta($brief_req_id, 'client_selected_storytellers', true);
         // Completed/archived rows always get a brief modal so admins can review what was delivered.
         // For other allowed statuses, skip rows where the client has already picked
@@ -526,8 +550,13 @@ if ($req_query->have_posts()) :
         $b_date         = get_the_date('F j, Y');
         $b_tier         = get_field('package_tier', $brief_req_id);
         $b_goal         = get_field('campaign_goal', $brief_req_id);
-        $b_location     = get_field('location', $brief_req_id);
+        $b_location     = function_exists('ccc_get_brief_location_display')
+            ? ccc_get_brief_location_display($brief_req_id)
+            : get_field('location', $brief_req_id);
         $b_timeline     = get_field('timeline', $brief_req_id);
+        $b_timeline_display = function_exists('ccc_format_request_timeline')
+            ? ccc_format_request_timeline($brief_req_id)
+            : ucwords(str_replace('_', ' ', (string) $b_timeline));
         $b_audience     = get_field('audience_size', $brief_req_id);
         $b_addons       = get_field('addons', $brief_req_id);
         $b_special      = get_field('special_requirements', $brief_req_id);
@@ -591,7 +620,7 @@ if ($req_query->have_posts()) :
                             <div class="tav-req-brief-item"><span class="tav-req-brief-label">Audience Size</span><span class="tav-req-brief-value"><?php echo esc_html(ucfirst(str_replace('_', ' ', $b_audience))); ?></span></div>
                             <?php endif; ?>
                             <?php if ($b_timeline): ?>
-                            <div class="tav-req-brief-item"><span class="tav-req-brief-label">Timeline</span><span class="tav-req-brief-value"><?php echo esc_html(str_replace('_', ' ', $b_timeline)); ?></span></div>
+                            <div class="tav-req-brief-item"><span class="tav-req-brief-label">Timeline</span><span class="tav-req-brief-value"><?php echo esc_html($b_timeline_display); ?></span></div>
                             <?php endif; ?>
                             <?php if ($b_addon_str): ?>
                             <div class="tav-req-brief-item tav-req-brief-item--wide"><span class="tav-req-brief-label">Add-ons</span><span class="tav-req-brief-value"><?php echo esc_html($b_addon_str); ?></span></div>
@@ -608,7 +637,7 @@ if ($req_query->have_posts()) :
             </div>
         </div>
 
-    <?php endwhile;
+    <?php endforeach;
     wp_reset_postdata();
 endif;
 ?>
@@ -617,10 +646,10 @@ endif;
 /* ─────────────────────────────────────────────────────────────
  * Pre-rendered modals for each ASSIGNED request
  * ───────────────────────────────────────────────────────────── */
-if ($req_query->have_posts()) :
-    $req_query->rewind_posts();
-    while ($req_query->have_posts()) : $req_query->the_post();
-        $modal_req_id = get_the_ID();
+if (!empty($page_requests)) :
+    foreach ($page_requests as $post) :
+        setup_postdata($post);
+        $modal_req_id = $post->ID;
 
         // Only render modals for assigned requests
         $modal_selected  = get_field('client_selected_storytellers', $modal_req_id)
@@ -637,8 +666,13 @@ if ($req_query->have_posts()) :
         $modal_date        = get_the_date('F j, Y');
         $modal_tier        = get_field('package_tier', $modal_req_id);
         $modal_goal        = get_field('campaign_goal', $modal_req_id);
-        $modal_location    = get_field('location', $modal_req_id);
+        $modal_location    = function_exists('ccc_get_brief_location_display')
+            ? ccc_get_brief_location_display($modal_req_id)
+            : get_field('location', $modal_req_id);
         $modal_timeline    = get_field('timeline', $modal_req_id);
+        $modal_timeline_display = function_exists('ccc_format_request_timeline')
+            ? ccc_format_request_timeline($modal_req_id)
+            : ucwords(str_replace('_', ' ', (string) $modal_timeline));
         $modal_audience    = get_field('audience_size', $modal_req_id);
         $modal_addons      = get_field('addons', $modal_req_id);
         $modal_special     = get_field('special_requirements', $modal_req_id);
@@ -739,7 +773,7 @@ if ($req_query->have_posts()) :
                             <?php if ($modal_timeline): ?>
                             <div class="tav-req-brief-item">
                                 <span class="tav-req-brief-label">Timeline</span>
-                                <span class="tav-req-brief-value"><?php echo esc_html(str_replace('_', ' ', $modal_timeline)); ?></span>
+                                <span class="tav-req-brief-value"><?php echo esc_html($modal_timeline_display); ?></span>
                             </div>
                             <?php endif; ?>
 
@@ -780,7 +814,11 @@ if ($req_query->have_posts()) :
 
                             $st_name     = get_the_title($st_id);
                             $st_bio      = get_field('bio', $st_id);
-                            $st_location = get_field('location', $st_id);
+                            $st_location = tav_format_location_display(
+                                get_field('country', $st_id),
+                                get_field('city', $st_id),
+                                (string) get_field('location', $st_id)
+                            );
                             $st_email    = get_field('private_contact', $st_id);
                             $st_img_id   = get_field('profile_image', $st_id);
                             $st_img_url  = $st_img_id ? wp_get_attachment_image_url($st_img_id, 'thumbnail') : '';
@@ -896,7 +934,7 @@ if ($req_query->have_posts()) :
             </div><!-- /.tav-modal-container -->
         </div><!-- /.tav-modal -->
 
-    <?php endwhile;
+    <?php endforeach;
     wp_reset_postdata();
 endif; ?>
 
@@ -904,10 +942,10 @@ endif; ?>
 /* ─────────────────────────────────────────────────────────────
  * Debug modals for "Name not available" requests
  * ───────────────────────────────────────────────────────────── */
-if ($req_query->have_posts()) :
-    $req_query->rewind_posts();
-    while ($req_query->have_posts()) : $req_query->the_post();
-        $debug_req_id = get_the_ID();
+if (!empty($page_requests)) :
+    foreach ($page_requests as $post) :
+        setup_postdata($post);
+        $debug_req_id = $post->ID;
         $debug_post = get_post($debug_req_id);
         $debug_title = $debug_post->post_title ?? '';
         
@@ -1145,7 +1183,7 @@ if ($req_query->have_posts()) :
             </div><!-- /.tav-modal-container -->
         </div><!-- /.tav-modal -->
 
-    <?php endwhile;
+    <?php endforeach;
     wp_reset_postdata();
 endif; ?>
 

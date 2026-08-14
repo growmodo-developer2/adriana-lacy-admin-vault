@@ -143,7 +143,11 @@ function tav_dashboard_on_load(): void
  */
 function tav_process_fulfillment_submission(): void
 {
-    if (!isset($_GET['view']) || $_GET['view'] !== 'fulfill') {
+    $view = isset($_POST['view'])
+        ? sanitize_text_field(wp_unslash($_POST['view']))
+        : (isset($_GET['view']) ? sanitize_text_field(wp_unslash($_GET['view'])) : '');
+
+    if ($view !== 'fulfill') {
         return;
     }
 
@@ -159,33 +163,22 @@ function tav_process_fulfillment_submission(): void
         return;
     }
 
-    $debug_log = ABSPATH . 'tav_debug.log';
-    if (defined('WP_DEBUG') && WP_DEBUG) {
-        file_put_contents($debug_log, date('[Y-m-d H:i:s] ') . 'Fulfillment POST reached for ID ' . (isset($_GET['request_id']) ? $_GET['request_id'] : 'NONE') . "\n", FILE_APPEND);
-    }
-
-    $req_id = isset($_GET['request_id']) ? (int) $_GET['request_id'] : 0;
-
-    if (defined('WP_DEBUG') && WP_DEBUG) {
-        file_put_contents($debug_log, date('[Y-m-d H:i:s] ') . "Fulfillment POST processing started\n", FILE_APPEND);
-    }
+    $req_id = isset($_POST['request_id'])
+        ? (int) $_POST['request_id']
+        : (isset($_GET['request_id']) ? (int) $_GET['request_id'] : 0);
 
     $selected_storytellers = isset($_POST['storytellers']) ? array_map('intval', (array) $_POST['storytellers']) : [];
     $selected_storytellers = array_values(array_filter(array_unique($selected_storytellers)));
 
     if ($req_id <= 0) {
-        if (defined('WP_DEBUG') && WP_DEBUG) {
-            file_put_contents($debug_log, date('[Y-m-d H:i:s] ') . "Invalid Request ID: $req_id\n", FILE_APPEND);
-        }
+        error_log('TAV Fulfillment: POST received with an invalid request ID.');
         return;
     }
 
     $current_status = get_post_meta($req_id, 'status', true);
     $fulfillable_statuses = ['in_vetting', 'matching', 'paid', 'ready_review'];
     if (!in_array($current_status, $fulfillable_statuses, true)) {
-        if (defined('WP_DEBUG') && WP_DEBUG) {
-            file_put_contents($debug_log, date('[Y-m-d H:i:s] ') . "Blocked fulfillment — request #{$req_id} status is '{$current_status}' (not paid)\n", FILE_APPEND);
-        }
+        error_log("TAV Fulfillment: Blocked request #{$req_id} — status is '{$current_status}', not payable.");
         wp_safe_redirect(tav_get_dashboard_view_url('requests', ['error' => 'not_paid']));
         exit;
     }
@@ -199,6 +192,10 @@ function tav_process_fulfillment_submission(): void
     }
 
     update_post_meta($req_id, 'storytellers', $selected_storytellers);
+
+    if (function_exists('tav_sync_brief_candidates_for_brief')) {
+        tav_sync_brief_candidates_for_brief($req_id, $selected_storytellers);
+    }
 
     if (!empty($selected_storytellers)) {
         update_post_meta($req_id, 'status', 'ready_review');
@@ -244,25 +241,16 @@ function tav_process_fulfillment_submission(): void
             $subject = str_replace(array_keys($replacements), array_values($replacements), $subject_tmpl);
             $body = str_replace(array_keys($replacements), array_values($replacements), $body_tmpl);
 
-            if (defined('WP_DEBUG') && WP_DEBUG) {
-                file_put_contents($debug_log, date('[Y-m-d H:i:s] ') . 'Calling wp_mail for fulfillment notification' . "\n", FILE_APPEND);
-            }
-
             $sent = wp_mail($to, $subject, $body);
             if (!$sent) {
                 error_log("TAV Email Alert: Failed to send fulfillment email to {$to} for request #{$req_id}");
             }
-        } elseif (defined('WP_DEBUG') && WP_DEBUG) {
-            file_put_contents($debug_log, date('[Y-m-d H:i:s] ') . "No client user found for request #$req_id\n", FILE_APPEND);
+        } else {
+            error_log("TAV Email Alert: No client user found for request #{$req_id}");
         }
-    } elseif (defined('WP_DEBUG') && WP_DEBUG) {
-        file_put_contents($debug_log, date('[Y-m-d H:i:s] ') . "No storytellers selected\n", FILE_APPEND);
     }
 
     $redirect_url = tav_get_dashboard_view_url('requests', ['notified' => '1', 'status' => 'ready_review']);
-    if (defined('WP_DEBUG') && WP_DEBUG) {
-        file_put_contents($debug_log, date('[Y-m-d H:i:s] ') . "Redirecting to $redirect_url\n", FILE_APPEND);
-    }
     wp_safe_redirect($redirect_url);
     exit;
 }
@@ -273,10 +261,26 @@ function tav_process_fulfillment_submission(): void
 
 /**
  * Min/max storyteller selection for fulfillment (Flow 3: 5–8).
+ *
+ * `target_creator_count` is the P0 field the client fills in on the brief; the legacy
+ * `storyteller_count` meta is the pre-P0 equivalent and is only read as a fallback.
+ * The 5–8 band still bounds the shortlist — the target is what the client asked for.
  */
 function tav_get_fulfillment_selection_limits(int $request_id): array
 {
-    $requested = (int) get_post_meta($request_id, 'storyteller_count', true);
+    $requested = 0;
+    if (function_exists('get_field')) {
+        $requested = (int) get_field('target_creator_count', $request_id);
+    }
+
+    if ($requested <= 0) {
+        $requested = (int) get_post_meta($request_id, 'target_creator_count', true);
+    }
+
+    if ($requested <= 0) {
+        $requested = (int) get_post_meta($request_id, 'storyteller_count', true);
+    }
+
     if ($requested <= 0 && function_exists('get_field')) {
         $requested = (int) get_field('storyteller_count', $request_id);
     }
@@ -388,7 +392,9 @@ function tav_search_fulfillment_storytellers(array $filters): array
 {
     $search_term       = $filters['s_term'] ?? '';
     $niche_filter      = $filters['s_niche'] ?? '';
-    $location_filter   = $filters['s_location'] ?? '';
+    $country_filter    = $filters['s_country'] ?? '';
+    $city_filter       = $filters['s_city'] ?? '';
+    $language_filter   = $filters['s_language'] ?? '';
     $platform_filter   = $filters['s_platform'] ?? '';
     $followers_filter  = $filters['s_followers'] ?? '';
     $engagement_filter = $filters['s_engagement'] ?? '';
@@ -414,10 +420,54 @@ function tav_search_fulfillment_storytellers(array $filters): array
     }
 
     $meta_queries = [];
-    if ($location_filter) {
+
+    // Geography filters match the structured fields first, falling back to the
+    // legacy free-text `location` so records that predate the P0 migration
+    // (or that migrated with an ambiguous location) are still findable.
+    if ($country_filter) {
+        $country_label = tav_get_country_choices()[$country_filter] ?? '';
+
+        $country_clauses = [
+            'relation' => 'OR',
+            [
+                'key'     => 'country',
+                'value'   => $country_filter,
+                'compare' => '=',
+            ],
+        ];
+
+        if ($country_label) {
+            $country_clauses[] = [
+                'key'     => 'location',
+                'value'   => $country_label,
+                'compare' => 'LIKE',
+            ];
+        }
+
+        $meta_queries[] = $country_clauses;
+    }
+
+    if ($city_filter) {
         $meta_queries[] = [
-            'key'     => 'location',
-            'value'   => $location_filter,
+            'relation' => 'OR',
+            [
+                'key'     => 'city',
+                'value'   => $city_filter,
+                'compare' => 'LIKE',
+            ],
+            [
+                'key'     => 'location',
+                'value'   => $city_filter,
+                'compare' => 'LIKE',
+            ],
+        ];
+    }
+
+    if ($language_filter) {
+        // ACF multi-selects are stored serialized, so LIKE is the usable comparison.
+        $meta_queries[] = [
+            'key'     => 'languages',
+            'value'   => '"' . $language_filter . '"',
             'compare' => 'LIKE',
         ];
     }
@@ -849,6 +899,198 @@ function tav_get_revenue_chart_data(string $period = '30days'): array
 }
 
 /**
+ * Effective request status (matches table display — includes assigned override).
+ */
+function tav_get_request_status(int $request_id): string
+{
+    if (function_exists('ccc_get_request_status')) {
+        return ccc_get_request_status($request_id);
+    }
+
+    $status = function_exists('get_field') ? get_field('status', $request_id) : '';
+    if (!is_string($status) || $status === '') {
+        $status = (string) get_post_meta($request_id, 'status', true);
+    }
+
+    $client_selected = function_exists('get_field')
+        ? get_field('client_selected_storytellers', $request_id)
+        : get_post_meta($request_id, 'client_selected_storytellers', true);
+
+    if (!empty($client_selected)) {
+        return 'assigned';
+    }
+
+    if ($status === '') {
+        return 'pending_payment';
+    }
+
+    return $status;
+}
+
+/**
+ * Case-insensitive search across request title, brief fields, and client name/email.
+ */
+function tav_request_matches_search(int $request_id, string $search): bool
+{
+    $needle = trim(mb_strtolower($search));
+    if ($needle === '') {
+        return true;
+    }
+
+    if (function_exists('ccc_request_matches_search') && ccc_request_matches_search($request_id, $search)) {
+        return true;
+    }
+
+    $title = tav_get_request_title($request_id);
+    if ($title !== '' && mb_strpos(mb_strtolower($title), $needle) !== false) {
+        return true;
+    }
+
+    $author_id = (int) get_post_field('post_author', $request_id);
+    if ($author_id) {
+        foreach ([get_the_author_meta('display_name', $author_id), get_the_author_meta('user_email', $author_id)] as $text) {
+            if (is_string($text) && $text !== '' && mb_strpos(mb_strtolower($text), $needle) !== false) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Sort requests with paid status first, then newest.
+ *
+ * @param array<int, WP_Post> $posts
+ * @return array<int, WP_Post>
+ */
+function tav_sort_requests_by_paid_first(array $posts): array
+{
+    usort($posts, static function ($a, $b) {
+        $a_paid = tav_get_request_status($a->ID) === 'paid' ? 0 : 1;
+        $b_paid = tav_get_request_status($b->ID) === 'paid' ? 0 : 1;
+        if ($a_paid !== $b_paid) {
+            return $a_paid <=> $b_paid;
+        }
+
+        return strcmp($b->post_date, $a->post_date);
+    });
+
+    return $posts;
+}
+
+/**
+ * Preserve active request filters in dashboard URLs.
+ */
+function tav_requests_filter_url(array $overrides = []): string
+{
+    $base = array_filter([
+        'req_search'    => sanitize_text_field($_GET['req_search'] ?? ''),
+        'status_filter' => sanitize_text_field($_GET['status_filter'] ?? ''),
+        'client_id'     => (int) ($_GET['client_id'] ?? 0),
+        'niche'         => sanitize_text_field($_GET['niche'] ?? ''),
+        'date_from'     => sanitize_text_field($_GET['date_from'] ?? ''),
+        'date_to'       => sanitize_text_field($_GET['date_to'] ?? ''),
+    ], static function ($value) {
+        return $value !== '' && $value !== 0;
+    });
+
+    $args = array_merge($base, $overrides);
+    if (isset($args['paged']) && (int) $args['paged'] <= 1) {
+        unset($args['paged']);
+    }
+
+    $args = array_filter($args, static function ($value) {
+        return $value !== '' && $value !== 0;
+    });
+
+    return tav_get_dashboard_view_url('requests', $args);
+}
+
+/**
+ * Case-insensitive search across storyteller name, bio, location, niche, and platform.
+ */
+function tav_storyteller_matches_search(int $post_id, string $search): bool
+{
+    $needle = trim(mb_strtolower($search));
+    if ($needle === '') {
+        return true;
+    }
+
+    $haystacks = [
+        get_the_title($post_id),
+    ];
+
+    if (function_exists('get_field')) {
+        $haystacks[] = (string) get_field('bio', $post_id);
+        $haystacks[] = (string) get_field('city', $post_id);
+        $haystacks[] = tav_format_location_display(
+            get_field('country', $post_id),
+            get_field('city', $post_id),
+            (string) get_field('location', $post_id)
+        );
+        $haystacks[] = (string) get_field('location', $post_id);
+
+        $language_choices = tav_get_language_choices();
+        foreach ((array) (get_field('languages', $post_id) ?: []) as $language_code) {
+            $haystacks[] = $language_choices[$language_code] ?? (string) $language_code;
+        }
+    }
+
+    $niche_terms = wp_get_post_terms($post_id, 'vs_niche', ['fields' => 'names']);
+    if (!is_wp_error($niche_terms) && !empty($niche_terms)) {
+        $haystacks[] = implode(' ', $niche_terms);
+    }
+
+    if (function_exists('get_field')) {
+        $platform_rows = get_field('platforms_repeater', $post_id);
+        if (is_array($platform_rows)) {
+            foreach ($platform_rows as $row) {
+                $haystacks[] = (string) ($row['platform_name'] ?? '');
+                $haystacks[] = (string) ($row['normalized_handle'] ?? $row['handle'] ?? '');
+            }
+        }
+    }
+
+    foreach (array_filter($haystacks) as $text) {
+        if (mb_strpos(mb_strtolower((string) $text), $needle) !== false) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Preserve active storyteller filters in dashboard URLs.
+ */
+function tav_storytellers_filter_url(array $overrides = []): string
+{
+    $search = sanitize_text_field($_GET['st_search'] ?? $_GET['s'] ?? '');
+
+    $base = array_filter([
+        'st_search'   => $search,
+        'st_country'  => sanitize_text_field($_GET['st_country'] ?? ''),
+        'st_city'     => sanitize_text_field($_GET['st_city'] ?? ''),
+        'st_language' => sanitize_text_field($_GET['st_language'] ?? ''),
+        'niche'       => sanitize_text_field($_GET['niche'] ?? ''),
+    ], static function ($value) {
+        return $value !== '' && $value !== 0;
+    });
+
+    $args = array_merge($base, $overrides);
+    if (isset($args['paged']) && (int) $args['paged'] <= 1) {
+        unset($args['paged']);
+    }
+
+    $args = array_filter($args, static function ($value) {
+        return $value !== '' && $value !== 0;
+    });
+
+    return tav_get_dashboard_view_url('storytellers', $args);
+}
+
+/**
  * Human-readable request title for dashboard lists.
  */
 function tav_get_request_title(int $request_id, string $fallback = ''): string
@@ -1185,23 +1427,37 @@ function tav_ajax_get_storyteller_details(): void
     }
 
     $st_post = get_post($st_id);
-    
-    // Bio & Location
+
     $bio = get_field('bio', $st_id);
-    $location = get_field('location', $st_id);
-    
-    // Platforms
+    $location = tav_format_location_display(
+        get_field('country', $st_id),
+        get_field('city', $st_id),
+        (string) get_field('location', $st_id)
+    );
+
+    $language_choices = tav_get_language_choices();
+    $languages = array_map(
+        static fn($code) => $language_choices[$code] ?? $code,
+        (array) (get_field('languages', $st_id) ?: [])
+    );
+
+    $record_status = (string) (get_field('record_status', $st_id) ?: 'candidate');
+
+    $denominator_labels = tav_get_denominator_type_choices();
     $platforms = [];
-    if (have_rows('platforms_repeater', $st_id)) {
-        while (have_rows('platforms_repeater', $st_id)) {
-            the_row();
-            $platforms[] = [
-                'name' => get_sub_field('platform_name'),
-                'handle' => get_sub_field('handle'),
-                'followers' => get_sub_field('follower_count'),
-                'url' => get_sub_field('profile_url'),
-            ];
-        }
+    foreach ((array) (get_field('platforms_repeater', $st_id) ?: []) as $row) {
+        $as_of = (string) ($row['figures_as_of'] ?? '');
+        $platforms[] = [
+            'name'        => (string) ($row['platform_name'] ?? ''),
+            'handle'      => (string) ($row['handle'] ?? ''),
+            'followers'   => (int) ($row['follower_count'] ?? 0),
+            'url'         => (string) ($row['profile_url'] ?? ''),
+            'engagement'  => (float) ($row['engagement_rate'] ?? 0),
+            'denominator' => $denominator_labels[(string) ($row['denominator_type'] ?? 'follower')] ?? '',
+            'figures_as_of' => $as_of !== '' && strtotime($as_of)
+                ? date_i18n(get_option('date_format'), strtotime($as_of))
+                : '',
+        ];
     }
 
     // Sample Work
@@ -1219,12 +1475,16 @@ function tav_ajax_get_storyteller_details(): void
     }
 
     wp_send_json_success([
-        'title' => $st_post->post_title,
-        'bio' => $bio ?: __('No bio provided.', 'the-admin-vault'),
-        'location' => $location ?: __('Unknown', 'the-admin-vault'),
-        'platforms' => $platforms,
-        'samples' => $samples,
-        'thumbnail' => get_the_post_thumbnail_url($st_id, 'medium'),
+        'title'         => $st_post->post_title,
+        'bio'           => $bio ?: __('No bio provided.', 'the-admin-vault'),
+        'location'      => $location ?: __('Unknown', 'the-admin-vault'),
+        'languages'     => implode(', ', $languages),
+        'record_status' => $record_status,
+        'record_status_label' => ucwords(str_replace('_', ' ', $record_status)),
+        'engagement'    => (float) get_post_meta($st_id, 'tav_avg_engagement_rate', true),
+        'platforms'     => $platforms,
+        'samples'       => $samples,
+        'thumbnail'     => get_the_post_thumbnail_url($st_id, 'medium'),
     ]);
 }
 

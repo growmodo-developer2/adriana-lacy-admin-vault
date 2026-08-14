@@ -11,8 +11,9 @@ if (!$request || $request->post_type !== 'request') {
 }
 
 
-// Get current selection
-$assigned_ids = get_post_meta($req_id, 'storytellers', true);
+// Current selection — BriefCandidate rows are the source of truth, with the
+// legacy meta kept as a fallback for briefs that predate the P0 migration.
+$assigned_ids = tav_get_assigned_creator_ids_for_brief($req_id);
 if (empty($assigned_ids)) {
     $assigned_ids = get_post_meta($req_id, 'assigned_storytellers', true);
 }
@@ -20,6 +21,11 @@ if (empty($assigned_ids)) {
     $assigned_ids = get_post_meta($req_id, 'assigned_storyteller', true);
 }
 $assigned_ids = is_array($assigned_ids) ? array_map('intval', $assigned_ids) : [];
+
+// Stage per creator, so the operator can see which rows already carry screening or
+// clearance work before changing the selection.
+$candidate_stages = tav_get_brief_candidate_stages_for_brief($req_id);
+$stage_labels     = tav_get_brief_candidate_stage_choices();
 
 $selection_limits = tav_get_fulfillment_selection_limits($req_id);
 
@@ -33,8 +39,20 @@ $tier = get_field('package_tier', $req_id);
 $req_count = get_post_meta($req_id, 'storyteller_count', true);
 $additional_info = get_post_meta($req_id, 'additional_information', true);
 $campaign_goal = get_field('campaign_goal', $req_id);
-$req_location  = get_field('location', $req_id);
+$req_location  = function_exists('ccc_get_brief_location_display')
+    ? ccc_get_brief_location_display($req_id)
+    : get_field('location', $req_id);
+
+$req_brief_group   = get_field('project_brief', $req_id);
+$req_language_code = is_array($req_brief_group) ? (string) ($req_brief_group['language'] ?? '') : '';
+$req_language      = $req_language_code
+    ? (tav_get_language_choices()[$req_language_code] ?? $req_language_code)
+    : '';
+$req_target_count  = (int) get_field('target_creator_count', $req_id);
 $req_timeline  = get_field('timeline', $req_id);
+$req_timeline_display = function_exists('ccc_format_request_timeline')
+    ? ccc_format_request_timeline($req_id)
+    : ucwords(str_replace('_', ' ', (string) $req_timeline));
 $req_addons    = get_field('addons', $req_id);
 
 $addon_labels = [
@@ -66,22 +84,29 @@ if (empty($request_niches)) {
 }
 
 
-// Storyteller search — filters by name, niche, location, platform, followers, engagement.
-$storytellers = tav_search_fulfillment_storytellers([
-    's_term'       => isset($_GET['s_term']) ? sanitize_text_field($_GET['s_term']) : '',
-    's_niche'      => isset($_GET['s_niche']) ? sanitize_text_field($_GET['s_niche']) : '',
-    's_location'   => isset($_GET['s_location']) ? sanitize_text_field($_GET['s_location']) : '',
-    's_platform'   => isset($_GET['s_platform']) ? sanitize_text_field($_GET['s_platform']) : '',
-    's_followers'  => isset($_GET['s_followers']) ? sanitize_text_field($_GET['s_followers']) : '',
-    's_engagement' => isset($_GET['s_engagement']) ? sanitize_text_field($_GET['s_engagement']) : '',
-]);
-
 $search_term       = isset($_GET['s_term']) ? sanitize_text_field($_GET['s_term']) : '';
 $niche_filter      = isset($_GET['s_niche']) ? sanitize_text_field($_GET['s_niche']) : '';
-$location_filter   = isset($_GET['s_location']) ? sanitize_text_field($_GET['s_location']) : '';
+$country_filter    = isset($_GET['s_country']) ? sanitize_text_field($_GET['s_country']) : '';
+$city_filter       = isset($_GET['s_city']) ? sanitize_text_field($_GET['s_city']) : '';
+$language_filter   = isset($_GET['s_language']) ? sanitize_text_field($_GET['s_language']) : '';
 $platform_filter   = isset($_GET['s_platform']) ? sanitize_text_field($_GET['s_platform']) : '';
 $followers_filter  = isset($_GET['s_followers']) ? sanitize_text_field($_GET['s_followers']) : '';
 $engagement_filter = isset($_GET['s_engagement']) ? sanitize_text_field($_GET['s_engagement']) : '';
+
+// Storyteller search — name, niche, country, city, language, platform, followers, engagement.
+$storytellers = tav_search_fulfillment_storytellers([
+    's_term'       => $search_term,
+    's_niche'      => $niche_filter,
+    's_country'    => $country_filter,
+    's_city'       => $city_filter,
+    's_language'   => $language_filter,
+    's_platform'   => $platform_filter,
+    's_followers'  => $followers_filter,
+    's_engagement' => $engagement_filter,
+]);
+
+$has_filters = $search_term || $niche_filter || $country_filter || $city_filter
+    || $language_filter || $platform_filter || $followers_filter || $engagement_filter;
 
 ?>
 
@@ -122,8 +147,10 @@ $engagement_filter = isset($_GET['s_engagement']) ? sanitize_text_field($_GET['s
                 <span class="tav-brief-value"><?php echo esc_html($tier ? ucfirst($tier) : '—'); ?></span>
             </div>
             <div class="tav-brief-row">
-                <span class="tav-brief-label"><?php esc_html_e('Requested Count', 'the-admin-vault'); ?></span>
-                <span class="tav-brief-value"><?php echo esc_html($req_count ?: '—'); ?></span>
+                <span class="tav-brief-label"><?php esc_html_e('Target Creator Count', 'the-admin-vault'); ?></span>
+                <span class="tav-brief-value">
+                    <?php echo esc_html($req_target_count > 0 ? (string) $req_target_count : ($req_count ?: '—')); ?>
+                </span>
             </div>
             <?php if ($req_location): ?>
                 <div class="tav-brief-row">
@@ -131,10 +158,16 @@ $engagement_filter = isset($_GET['s_engagement']) ? sanitize_text_field($_GET['s
                     <span class="tav-brief-value"><?php echo esc_html($req_location); ?></span>
                 </div>
             <?php endif; ?>
+            <?php if ($req_language): ?>
+                <div class="tav-brief-row">
+                    <span class="tav-brief-label"><?php esc_html_e('Language', 'the-admin-vault'); ?></span>
+                    <span class="tav-brief-value"><?php echo esc_html($req_language); ?></span>
+                </div>
+            <?php endif; ?>
             <?php if ($req_timeline): ?>
                 <div class="tav-brief-row">
                     <span class="tav-brief-label"><?php esc_html_e('Timeline', 'the-admin-vault'); ?></span>
-                    <span class="tav-brief-value"><?php echo esc_html(ucwords(str_replace('_', ' ', $req_timeline))); ?></span>
+                    <span class="tav-brief-value"><?php echo esc_html($req_timeline_display); ?></span>
                 </div>
             <?php endif; ?>
             <?php if ($addon_display): ?>
@@ -180,13 +213,27 @@ $engagement_filter = isset($_GET['s_engagement']) ? sanitize_text_field($_GET['s
         
         <!-- Search & Filter Bar -->
         <form method="GET" class="tav-fulfillment-search">
-            <input type="hidden" name="page" value="<?php echo esc_attr($current_page_slug); ?>">
-            <input type="hidden" name="view" value="fulfill">
+            <?php tav_render_dashboard_form_hiddens('fulfill'); ?>
             <input type="hidden" name="request_id" value="<?php echo esc_attr($req_id); ?>">
 
             <div class="tav-fulfillment-search-row">
                 <input type="text" name="s_term" value="<?php echo esc_attr($search_term); ?>" placeholder="<?php esc_attr_e('Search by name...', 'the-admin-vault'); ?>">
-                <input type="text" name="s_location" value="<?php echo esc_attr($location_filter); ?>" placeholder="<?php esc_attr_e('Location...', 'the-admin-vault'); ?>">
+
+                <select name="s_country">
+                    <option value=""><?php esc_html_e('All Countries', 'the-admin-vault'); ?></option>
+                    <?php foreach (tav_get_country_choices() as $code => $label): ?>
+                        <option value="<?php echo esc_attr($code); ?>" <?php selected($country_filter, $code); ?>><?php echo esc_html($label); ?></option>
+                    <?php endforeach; ?>
+                </select>
+
+                <input type="text" name="s_city" value="<?php echo esc_attr($city_filter); ?>" placeholder="<?php esc_attr_e('City...', 'the-admin-vault'); ?>">
+
+                <select name="s_language">
+                    <option value=""><?php esc_html_e('All Languages', 'the-admin-vault'); ?></option>
+                    <?php foreach (tav_get_language_choices() as $code => $label): ?>
+                        <option value="<?php echo esc_attr($code); ?>" <?php selected($language_filter, $code); ?>><?php echo esc_html($label); ?></option>
+                    <?php endforeach; ?>
+                </select>
 
                 <?php $niches = tav_get_niches(); ?>
                 <select name="s_niche">
@@ -224,7 +271,7 @@ $engagement_filter = isset($_GET['s_engagement']) ? sanitize_text_field($_GET['s
 
             <div class="tav-fulfillment-search-row">
                 <button type="submit" class="button button-primary"><?php esc_html_e('Search', 'the-admin-vault'); ?></button>
-                <?php if ($search_term || $niche_filter || $location_filter || $platform_filter || $followers_filter || $engagement_filter): ?>
+                <?php if ($has_filters): ?>
                     <a href="<?php echo esc_url(tav_get_dashboard_view_url('fulfill', ['request_id' => $req_id])); ?>" class="button"><?php esc_html_e('Clear Filters', 'the-admin-vault'); ?></a>
                 <?php endif; ?>
             </div>
@@ -232,6 +279,8 @@ $engagement_filter = isset($_GET['s_engagement']) ? sanitize_text_field($_GET['s
 
         <form method="POST" id="tav-fulfillment-form">
             <?php wp_nonce_field('tav_fulfill_action', 'tav_fulfill_nonce'); ?>
+            <input type="hidden" name="view" value="fulfill">
+            <input type="hidden" name="request_id" value="<?php echo esc_attr($req_id); ?>">
             <div class="tav-storyteller-list">
                 <?php if (!empty($storytellers)): ?>
                     <ul>
@@ -245,6 +294,7 @@ $engagement_filter = isset($_GET['s_engagement']) ? sanitize_text_field($_GET['s
                                 $total_followers += (int) ($p['follower_count'] ?? 0);
                             }
                             $followers_display = $total_followers > 0 ? tav_format_metric($total_followers) : '—';
+                            $stage = $candidate_stages[$st->ID] ?? '';
                         ?>
                             <li class="<?php echo $is_selected ? 'selected' : ''; ?>">
                                 <input type="checkbox" name="storytellers[]" value="<?php echo $st->ID; ?>" <?php checked($is_selected); ?>>
@@ -255,7 +305,17 @@ $engagement_filter = isset($_GET['s_engagement']) ? sanitize_text_field($_GET['s
                                 </div>
                                 <div class="tav-st-info">
                                     <strong><?php echo esc_html($st->post_title); ?></strong>
-                                    <span><?php echo esc_html(get_field('location', $st->ID)); ?></span>
+                                    <span><?php echo esc_html(tav_format_location_display(
+                                        get_field('country', $st->ID),
+                                        get_field('city', $st->ID),
+                                        get_field('location', $st->ID)
+                                    )); ?></span>
+                                    <?php if ($stage !== ''): ?>
+                                        <span class="tav-stage-badge tav-stage-badge--<?php echo esc_attr($stage); ?>"
+                                              title="<?php esc_attr_e('Existing brief candidate row', 'the-admin-vault'); ?>">
+                                            <?php echo esc_html($stage_labels[$stage] ?? ucwords(str_replace('_', ' ', $stage))); ?>
+                                        </span>
+                                    <?php endif; ?>
                                 </div>
                                 <div class="tav-st-metric">
                                     <?php echo esc_html($followers_display); ?>
@@ -295,6 +355,9 @@ $engagement_filter = isset($_GET['s_engagement']) ? sanitize_text_field($_GET['s
                         (int) $selection_limits['target']
                     ); ?></span>
                 </div>
+                <p class="tav-selection-hint">
+                    <?php esc_html_e('De-selecting a creator marks their brief candidate withdrawn — screening and clearance work is kept, not deleted.', 'the-admin-vault'); ?>
+                </p>
                 <p id="tav-selection-error" class="tav-selection-error"></p>
                 <button type="submit" class="tav-btn-primary" id="tav-save-fulfillment" disabled>
                     <span class="tav-btn-text"><?php esc_html_e('Assign to Project', 'the-admin-vault'); ?></span>

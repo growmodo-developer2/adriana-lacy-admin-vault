@@ -142,20 +142,97 @@ jQuery(document).ready(function ($) {
     const $filtersToggle = $('#tav-toggle-filters');
     const $advancedFilters = $('#tav-advanced-filters');
     const filtersStorageKey = 'tav_filters_visible';
-    
-    if ($filtersToggle.length && $advancedFilters.length) {
-        // Restore filter visibility state
-        if (localStorage.getItem(filtersStorageKey) === 'true') {
+
+    function tavSetFiltersOpen(open) {
+        if (!$filtersToggle.length || !$advancedFilters.length) {
+            return;
+        }
+        if (open) {
             $advancedFilters.show();
             $filtersToggle.addClass('active');
+        } else {
+            $advancedFilters.hide();
+            $filtersToggle.removeClass('active');
         }
-        
+        $filtersToggle.attr('aria-expanded', open ? 'true' : 'false');
+        try {
+            sessionStorage.setItem(filtersStorageKey, open ? '1' : '0');
+        } catch (e) { /* ignore */ }
+    }
+
+    if ($filtersToggle.length && $advancedFilters.length) {
+        const defaultOpen = $advancedFilters.attr('data-default-open') === '1';
+        let shouldOpen = defaultOpen;
+
+        if (!defaultOpen) {
+            try {
+                shouldOpen = sessionStorage.getItem(filtersStorageKey) === '1';
+            } catch (e) { /* ignore */ }
+        }
+
+        tavSetFiltersOpen(shouldOpen);
+
         $filtersToggle.on('click', function () {
-            $advancedFilters.slideToggle(200);
-            $(this).toggleClass('active');
-            localStorage.setItem(filtersStorageKey, $advancedFilters.is(':visible'));
+            tavSetFiltersOpen(!$advancedFilters.is(':visible'));
         });
     }
+
+    // ── Requests Page: search/filter loading ───────────────────────
+    const $requestsResults = $('#tav-requests-results');
+    const $requestsToolbar = $('#tav-requests-toolbar');
+
+    function tavShowRequestsLoading(options) {
+        options = options || {};
+
+        if ($requestsResults.length) {
+            $requestsResults.addClass('is-loading');
+            $('#tav-requests-loading').attr('aria-hidden', 'false');
+        }
+
+        if ($requestsToolbar.length) {
+            $requestsToolbar.addClass('is-loading');
+        }
+
+        if (options.filterForm && options.filterForm.length) {
+            options.filterForm.addClass('is-loading');
+            options.filterForm.find('.tav-btn-filter').addClass('is-loading');
+        }
+    }
+
+    $('.tav-requests-search-form').on('submit', function () {
+        tavShowRequestsLoading();
+    });
+
+    $('.tav-filters-form').on('submit', function () {
+        tavShowRequestsLoading({ filterForm: $(this) });
+    });
+
+    $('.tav-requests-nav').on('click', function () {
+        tavShowRequestsLoading();
+    });
+
+    // ── Storytellers Page: search/filter loading ───────────────────
+    const $storytellersResults = $('#tav-storytellers-results');
+    const $storytellersToolbar = $('#tav-storytellers-toolbar');
+
+    function tavShowStorytellersLoading() {
+        if ($storytellersResults.length) {
+            $storytellersResults.addClass('is-loading');
+            $('#tav-storytellers-loading').attr('aria-hidden', 'false');
+        }
+
+        if ($storytellersToolbar.length) {
+            $storytellersToolbar.addClass('is-loading');
+        }
+    }
+
+    $storytellersToolbar.on('submit', function () {
+        tavShowStorytellersLoading();
+    });
+
+    $('.tav-storytellers-nav').on('click', function () {
+        tavShowStorytellersLoading();
+    });
 
     // ── Revenue chart ───────────────────────────────────────────────
     function tavReadInitialChartData() {
@@ -346,6 +423,11 @@ jQuery(document).ready(function ($) {
                                 <div class="tav-st-modal-info">
                                     <h3>${data.title}</h3>
                                     <p class="tav-st-modal-location"><span class="dashicons dashicons-location"></span> ${data.location}</p>
+                                    ${data.languages ? `<p class="tav-st-modal-languages">${data.languages}</p>` : ''}
+                                    <p class="tav-st-modal-meta">
+                                        <span class="tav-record-status tav-record-status--${data.record_status}">${data.record_status_label}</span>
+                                        ${data.engagement > 0 ? `<span class="tav-st-modal-engagement">${data.engagement}% avg engagement</span>` : ''}
+                                    </p>
                                 </div>
                             </div>
                             <div class="tav-st-modal-section">
@@ -364,6 +446,8 @@ jQuery(document).ready(function ($) {
                                             <strong>${p.name.charAt(0).toUpperCase() + p.name.slice(1)}</strong>
                                             <span>${p.handle}</span>
                                             <small>${p.followers ? parseInt(p.followers).toLocaleString() : 0} followers</small>
+                                            <small>${p.engagement > 0 ? `${p.engagement}% ${p.denominator}` : 'No engagement recorded'}</small>
+                                            <small class="tav-st-platform-asof">${p.figures_as_of ? `Figures as of ${p.figures_as_of}` : 'No figures date'}</small>
                                             <a href="${p.url}" target="_blank" class="tav-st-modal-link">View Profile</a>
                                         </div>
                                     `).join('')}

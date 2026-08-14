@@ -11,22 +11,18 @@ if (!function_exists('tav_render_status_pill_view')) {
 }
 
 if ($is_storytellers):
-    $search_query = isset($_GET['s']) ? sanitize_text_field($_GET['s']) : '';
-    $loc_query = isset($_GET['loc']) ? sanitize_text_field($_GET['loc']) : '';
-    $niche_query = isset($_GET['niche']) ? sanitize_text_field($_GET['niche']) : '';
+    $search_query    = sanitize_text_field($_GET['st_search'] ?? $_GET['s'] ?? '');
+    $country_query   = isset($_GET['st_country']) ? sanitize_text_field($_GET['st_country']) : '';
+    $city_query      = isset($_GET['st_city']) ? sanitize_text_field($_GET['st_city']) : '';
+    $language_query  = isset($_GET['st_language']) ? sanitize_text_field($_GET['st_language']) : '';
+    $niche_query     = isset($_GET['niche']) ? sanitize_text_field($_GET['niche']) : '';
+    $has_active_filters = ($search_query !== '' || $country_query !== '' || $city_query !== ''
+        || $language_query !== '' || $niche_query !== '');
+    $has_php_search = ($search_query !== '');
     $niches = tav_get_niches();
-
-    global $wpdb;
-    $location_options = $wpdb->get_col(
-        "SELECT DISTINCT pm.meta_value
-         FROM {$wpdb->postmeta} pm
-         INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
-         WHERE p.post_type = 'storyteller'
-           AND p.post_status = 'publish'
-           AND pm.meta_key = 'location'
-           AND pm.meta_value != ''
-         ORDER BY pm.meta_value ASC"
-    );
+    $storytellers_form_action = tav_get_dashboard_view_url('storytellers');
+    $country_choices  = tav_get_country_choices();
+    $language_choices = tav_get_language_choices();
 ?>
     <!-- ── Storytellers Database View ────────── -->
     <div class="tav-page-header tav-storytellers-header">
@@ -40,9 +36,8 @@ if ($is_storytellers):
         </a>
     </div>
 
-    <form method="GET" class="tav-storytellers-toolbar">
-        <input type="hidden" name="page" value="<?php echo esc_attr($current_page_slug); ?>">
-        <input type="hidden" name="view" value="storytellers">
+    <form method="get" action="<?php echo esc_url($storytellers_form_action); ?>" class="tav-storytellers-toolbar" id="tav-storytellers-toolbar">
+        <?php tav_render_dashboard_form_hiddens('storytellers'); ?>
 
         <div class="tav-search-input-wrap tav-storytellers-search">
             <svg class="tav-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -50,38 +45,70 @@ if ($is_storytellers):
                 <path d="m21 21-4.35-4.35"></path>
             </svg>
             <input
-                type="text"
-                name="s"
+                type="search"
+                name="st_search"
                 value="<?php echo esc_attr($search_query); ?>"
-                placeholder="<?php esc_attr_e('Search by Name, Location or Niche...', 'the-admin-vault'); ?>"
+                placeholder="<?php esc_attr_e('Search by name, handle, city or niche...', 'the-admin-vault'); ?>"
                 class="tav-search-input"
+                autocomplete="off"
+                enterkeyhint="search"
             >
+            <?php if ($search_query !== ''): ?>
+                <a href="<?php echo esc_url(tav_storytellers_filter_url(['st_search' => ''])); ?>" class="tav-search-clear tav-storytellers-nav" aria-label="<?php esc_attr_e('Clear search', 'the-admin-vault'); ?>">&times;</a>
+            <?php endif; ?>
         </div>
+        <button type="submit" class="tav-search-submit"><?php esc_html_e('Search', 'the-admin-vault'); ?></button>
 
         <div class="tav-storytellers-filters">
-            <select name="loc" class="tav-storytellers-select" onchange="this.form.submit()">
-                <option value=""><?php esc_html_e('All Locations', 'the-admin-vault'); ?></option>
-                <?php foreach ($location_options as $location_option): ?>
-                    <option value="<?php echo esc_attr($location_option); ?>" <?php selected($loc_query, $location_option); ?>>
-                        <?php echo esc_html($location_option); ?>
+            <select name="st_country" class="tav-storytellers-select">
+                <option value=""><?php esc_html_e('All Countries', 'the-admin-vault'); ?></option>
+                <?php foreach ($country_choices as $code => $label): ?>
+                    <option value="<?php echo esc_attr($code); ?>" <?php selected($country_query, $code); ?>>
+                        <?php echo esc_html($label); ?>
                     </option>
                 <?php endforeach; ?>
             </select>
 
-            <select name="niche" class="tav-storytellers-select" onchange="this.form.submit()">
+            <input
+                type="text"
+                name="st_city"
+                value="<?php echo esc_attr($city_query); ?>"
+                placeholder="<?php esc_attr_e('City...', 'the-admin-vault'); ?>"
+                class="tav-storytellers-select tav-storytellers-text"
+                autocomplete="off"
+            >
+
+            <select name="st_language" class="tav-storytellers-select">
+                <option value=""><?php esc_html_e('All Languages', 'the-admin-vault'); ?></option>
+                <?php foreach ($language_choices as $code => $label): ?>
+                    <option value="<?php echo esc_attr($code); ?>" <?php selected($language_query, $code); ?>>
+                        <?php echo esc_html($label); ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+
+            <select name="niche" class="tav-storytellers-select">
                 <option value=""><?php esc_html_e('All Niches', 'the-admin-vault'); ?></option>
                 <?php foreach ($niches as $slug => $label): ?>
                     <option value="<?php echo esc_attr($slug); ?>" <?php selected($niche_query, $slug); ?>><?php echo esc_html($label); ?></option>
                 <?php endforeach; ?>
             </select>
 
-            <?php if ($search_query || $loc_query || $niche_query): ?>
-                <a href="<?php echo esc_url(tav_get_dashboard_view_url('storytellers')); ?>" class="tav-storytellers-clear">
+            <button type="submit" class="tav-btn-filter tav-storytellers-apply"><?php esc_html_e('Apply', 'the-admin-vault'); ?></button>
+
+            <?php if ($has_active_filters): ?>
+                <a href="<?php echo esc_url(tav_get_dashboard_view_url('storytellers')); ?>" class="tav-storytellers-clear tav-storytellers-nav">
                     <?php esc_html_e('Clear', 'the-admin-vault'); ?>
                 </a>
             <?php endif; ?>
         </div>
     </form>
+
+    <div class="tav-storytellers-results" id="tav-storytellers-results">
+        <div class="tav-storytellers-loading" id="tav-storytellers-loading" aria-hidden="true">
+            <span class="tav-storytellers-spinner" aria-hidden="true"></span>
+            <span class="tav-storytellers-loading-text"><?php esc_html_e('Loading…', 'the-admin-vault'); ?></span>
+        </div>
 
     <div class="tav-boutique-table-wrap tav-storytellers-table-wrap">
         <table class="tav-boutique-table tav-storytellers-table">
@@ -103,24 +130,62 @@ if ($is_storytellers):
                 $posts_per_page = 20;
                 
                 $args = [
-                    'post_type' => 'storyteller',
-                    'post_status' => 'publish',
-                    'posts_per_page' => $posts_per_page,
-                    'paged' => $paged,
-                    'orderby' => 'title',
-                    'order' => 'ASC',
+                    'post_type'      => 'storyteller',
+                    'post_status'    => 'publish',
+                    'orderby'        => 'title',
+                    'order'          => 'ASC',
                 ];
 
-                if ($search_query) {
-                    $args['s'] = $search_query;
-                }
-                
-                if ($loc_query) {
-                    $args['meta_query'][] = [
-                        'key' => 'location',
-                        'value' => $loc_query,
-                        'compare' => 'LIKE'
+                // Geography filters run against the P0 fields, with the deprecated
+                // free-text `location` as an OR-fallback so records that have not
+                // been through the migration are still findable.
+                $meta_query = [];
+
+                if ($country_query) {
+                    $country_label = $country_choices[$country_query] ?? $country_query;
+                    $meta_query[] = [
+                        'relation' => 'OR',
+                        [
+                            'key'     => 'country',
+                            'value'   => $country_query,
+                            'compare' => '=',
+                        ],
+                        [
+                            'key'     => 'location',
+                            'value'   => $country_label,
+                            'compare' => 'LIKE',
+                        ],
                     ];
+                }
+
+                if ($city_query) {
+                    $meta_query[] = [
+                        'relation' => 'OR',
+                        [
+                            'key'     => 'city',
+                            'value'   => $city_query,
+                            'compare' => 'LIKE',
+                        ],
+                        [
+                            'key'     => 'location',
+                            'value'   => $city_query,
+                            'compare' => 'LIKE',
+                        ],
+                    ];
+                }
+
+                if ($language_query) {
+                    // `languages` is a multi-select, stored serialized by ACF.
+                    $meta_query[] = [
+                        'key'     => 'languages',
+                        'value'   => '"' . $language_query . '"',
+                        'compare' => 'LIKE',
+                    ];
+                }
+
+                if (!empty($meta_query)) {
+                    $meta_query['relation'] = 'AND';
+                    $args['meta_query']     = $meta_query;
                 }
 
                 if ($niche_query) {
@@ -129,18 +194,47 @@ if ($is_storytellers):
                             'taxonomy' => 'vs_niche',
                             'field'    => 'slug',
                             'terms'    => $niche_query,
-                        ]
+                        ],
                     ];
                 }
 
-                $st_query = new WP_Query($args);
+                if ($has_php_search) {
+                    $args['posts_per_page'] = -1;
+                    $st_query = new WP_Query($args);
+                    $matched  = array_values(array_filter(
+                        $st_query->posts,
+                        static function ($post) use ($search_query) {
+                            return tav_storyteller_matches_search($post->ID, $search_query);
+                        }
+                    ));
+                    wp_reset_postdata();
 
-                $all_st = $st_query->posts;
-                $total_pages = $st_query->max_num_pages;
+                    $total_items = count($matched);
+                    $total_pages = max(1, (int) ceil($total_items / $posts_per_page));
+                    $paged       = min($paged, $total_pages);
+                    $all_st      = array_slice($matched, ($paged - 1) * $posts_per_page, $posts_per_page);
+                } else {
+                    $args['posts_per_page'] = $posts_per_page;
+                    $args['paged']          = $paged;
+                    $st_query               = new WP_Query($args);
+                    $all_st                 = $st_query->posts;
+                    $total_pages            = max(1, (int) $st_query->max_num_pages);
+                    wp_reset_postdata();
+                }
 
                 if (!empty($all_st)):
                     foreach ($all_st as $post):
-                        $loc = get_field('location', $post->ID) ?: '—';
+                        $loc = tav_format_location_display(
+                            get_field('country', $post->ID),
+                            get_field('city', $post->ID),
+                            get_field('location', $post->ID) ?: ''
+                        ) ?: '—';
+
+                        $row_languages = (array) (get_field('languages', $post->ID) ?: []);
+                        $language_labels = array_map(
+                            static fn($code) => $language_choices[$code] ?? $code,
+                            $row_languages
+                        );
                         
                         // Aggregate data from the platforms repeater.
                         // Read via get_field() (array) instead of have_rows():
@@ -169,7 +263,7 @@ if ($is_storytellers):
                         // Read the pre-calculated average written by tav_persist_avg_engagement_rate.
                         $engagement  = (float) get_post_meta($post->ID, 'tav_avg_engagement_rate', true);
 
-                        $is_verified = (bool) get_field('is_verified', $post->ID);
+                        $record_status = get_field('record_status', $post->ID) ?: 'candidate';
                         $bio = get_field('bio', $post->ID) ?: '';
                         $bio_excerpt = $bio ? wp_trim_words(wp_strip_all_tags($bio), 8, '…') : '';
                         $initials = tav_get_initials($post->post_title);
@@ -198,7 +292,12 @@ if ($is_storytellers):
                                     </div>
                                 </div>
                             </td>
-                            <td><span class="tav-cell-secondary"><?php echo esc_html($loc); ?></span></td>
+                            <td>
+                                <span class="tav-cell-secondary"><?php echo esc_html($loc); ?></span>
+                                <?php if (!empty($language_labels)): ?>
+                                    <span class="tav-cell-muted tav-cell-languages"><?php echo esc_html(implode(', ', $language_labels)); ?></span>
+                                <?php endif; ?>
+                            </td>
                             <td><span class="tav-cell-secondary tav-cell-niche"><?php echo esc_html($niche); ?></span></td>
                             <td><span class="tav-cell-secondary"><?php echo esc_html($plat_str); ?></span></td>
                             <td><span class="tav-cell-primary"><?php echo esc_html(tav_format_metric((int)$followers)); ?></span></td>
@@ -214,11 +313,9 @@ if ($is_storytellers):
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <?php if ($is_verified): ?>
-                                    <span class="tav-verified-pill"><?php esc_html_e('Verified', 'the-admin-vault'); ?></span>
-                                <?php else: ?>
-                                    <span class="tav-verified-pill tav-verified-pill--pending"><?php esc_html_e('Pending', 'the-admin-vault'); ?></span>
-                                <?php endif; ?>
+                                <span class="tav-record-status tav-record-status--<?php echo esc_attr($record_status); ?>">
+                                    <?php echo esc_html(ucwords(str_replace('_', ' ', $record_status))); ?>
+                                </span>
                             </td>
                             <td class="actions tav-col-actions">
                                 <div class="tav-actions-wrap">
@@ -249,7 +346,7 @@ if ($is_storytellers):
         </span>
         <div class="tav-pagination-buttons">
             <?php if ($paged > 1): ?>
-                <a href="<?php echo esc_url(add_query_arg('paged', $paged - 1)); ?>" class="tav-btn tav-btn-outline">
+                <a href="<?php echo esc_url(tav_storytellers_filter_url(['paged' => $paged - 1])); ?>" class="tav-btn tav-btn-outline tav-storytellers-nav">
                     <?php esc_html_e('Previous', 'the-admin-vault'); ?>
                 </a>
             <?php else: ?>
@@ -259,7 +356,7 @@ if ($is_storytellers):
             <?php endif; ?>
 
             <?php if ($paged < $total_pages): ?>
-                <a href="<?php echo esc_url(add_query_arg('paged', $paged + 1)); ?>" class="tav-btn tav-btn-primary">
+                <a href="<?php echo esc_url(tav_storytellers_filter_url(['paged' => $paged + 1])); ?>" class="tav-btn tav-btn-primary tav-storytellers-nav">
                     <?php esc_html_e('Next', 'the-admin-vault'); ?>
                 </a>
             <?php else: ?>
@@ -269,6 +366,7 @@ if ($is_storytellers):
             <?php endif; ?>
         </div>
     </div>
+    </div><!-- /.tav-storytellers-results -->
 
 <?php elseif ($is_add_teller || $is_edit_teller):
     $post_id = $is_edit_teller ? (int)$_GET['post_id'] : 'new_post';
@@ -279,10 +377,16 @@ if ($is_storytellers):
     $last_name = '';
     $bio = '';
     $location = '';
-    $engagement_rate = '';
-    $org_tags = '';
+    $country = '';
+    $city = '';
+    $languages = [];
+    $record_status = 'candidate';
+    $contact_email = '';
+    $engaged_with = '';
+    $internal_tag_ids = [];
     $date_added = '';
-    $is_verified = false;
+    $engagement_rate = 0.0;
+    $engagement_rate_view = 0.0;
     $platforms = [];
     $sample_works = [];
     $profile_image_id = '';
@@ -297,10 +401,14 @@ if ($is_storytellers):
             $last_name = $name_parts[1] ?? '';
         }
         $bio = get_field('bio', $post_id) ?: '';
+        $country = get_field('country', $post_id) ?: '';
+        $city = get_field('city', $post_id) ?: '';
         $location = get_field('location', $post_id) ?: '';
-        $org_tags = get_field('organization_tags', $post_id) ?: '';
+        $languages = (array) (get_field('languages', $post_id) ?: []);
+        $record_status = get_field('record_status', $post_id) ?: 'candidate';
+        $contact_email = get_field('contact_email', $post_id) ?: get_field('private_contact', $post_id) ?: '';
+        $engaged_with = get_field('engaged_with', $post_id) ?: '';
         $date_added = get_field('date_added', $post_id) ?: '';
-        $is_verified = get_field('is_verified', $post_id) ? true : false;
         $profile_image_id = get_field('profile_image', $post_id) ?: '';
         
         // Get platforms
@@ -312,24 +420,29 @@ if ($is_storytellers):
         // Get niches
         $niche_terms = wp_get_post_terms($post_id, 'vs_niche', ['fields' => 'ids']);
         $selected_niches = is_array($niche_terms) ? $niche_terms : [];
+
+        $internal_terms = wp_get_post_terms($post_id, 'vs_internal_tag', ['fields' => 'ids']);
+        $internal_tag_ids = is_array($internal_terms) ? $internal_terms : [];
         
-        // Calculate average engagement rate
-        $total_engagement = 0;
-        $count = 0;
-        if (!empty($platforms)) {
-            foreach ($platforms as $p) {
-                if (!empty($p['engagement_rate'])) {
-                    $total_engagement += floatval($p['engagement_rate']);
-                    $count++;
-                }
-            }
-        }
-        $engagement_rate = $count > 0 ? round($total_engagement / $count, 2) : '';
+        // Follower- and view-based rates are never averaged together (§11.2), so the
+        // preview mirrors the persisted value: one weighted figure per denominator.
+        $engagement_rate      = tav_calculate_weighted_engagement_rate($platforms, 'follower');
+        $engagement_rate_view = tav_calculate_weighted_engagement_rate($platforms, 'view');
     }
+
+    $engagement_warnings = $is_edit_teller && $post_id !== 'new_post'
+        ? tav_get_platform_row_warnings($platforms)
+        : [];
+    $form_error = isset($_GET['tav_form_error']) ? sanitize_text_field(wp_unslash($_GET['tav_form_error'])) : '';
     
     // Get all niches for dropdown
     $all_niches = get_terms([
         'taxonomy' => 'vs_niche',
+        'hide_empty' => false,
+    ]);
+
+    $all_internal_tags = get_terms([
+        'taxonomy'   => 'vs_internal_tag',
         'hide_empty' => false,
     ]);
     
@@ -355,7 +468,31 @@ if ($is_storytellers):
     </a>
     
     <h1 class="tav-form-title"><?php echo esc_html($title); ?></h1>
-    
+
+    <?php if (!empty($_GET['saved'])): ?>
+        <div class="tav-form-notice tav-form-notice--success">
+            <?php esc_html_e('Storyteller saved.', 'the-admin-vault'); ?>
+        </div>
+    <?php endif; ?>
+
+    <?php if ($form_error !== ''): ?>
+        <div class="tav-form-notice tav-form-notice--error">
+            <strong><?php esc_html_e('Not saved:', 'the-admin-vault'); ?></strong>
+            <?php echo esc_html($form_error); ?>
+        </div>
+    <?php endif; ?>
+
+    <?php if (!empty($engagement_warnings)): ?>
+        <div class="tav-form-notice tav-form-notice--warning">
+            <strong><?php esc_html_e('Check these figures:', 'the-admin-vault'); ?></strong>
+            <ul>
+                <?php foreach ($engagement_warnings as $warning): ?>
+                    <li><?php echo esc_html($warning); ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
+
     <div class="tav-storyteller-form-panel">
         <form id="tav-storyteller-form" method="post" enctype="multipart/form-data">
             <?php wp_nonce_field('tav_save_storyteller', 'tav_storyteller_nonce'); ?>
@@ -403,15 +540,64 @@ if ($is_storytellers):
                 <textarea id="bio" name="bio" rows="4" placeholder="<?php esc_attr_e('Placeholder text here...', 'the-admin-vault'); ?>"><?php echo esc_textarea($bio); ?></textarea>
             </div>
             
-            <!-- Location -->
+            <!-- Geography + Record Status -->
+            <div class="tav-form-row tav-form-row--3col">
+                <div class="tav-form-group">
+                    <label for="country"><?php esc_html_e('Country', 'the-admin-vault'); ?></label>
+                    <select id="country" name="country">
+                        <option value=""><?php esc_html_e('Select country...', 'the-admin-vault'); ?></option>
+                        <?php foreach (tav_get_country_choices() as $code => $label): ?>
+                            <option value="<?php echo esc_attr($code); ?>" <?php selected($country, $code); ?>><?php echo esc_html($label); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="tav-form-group">
+                    <label for="city"><?php esc_html_e('City', 'the-admin-vault'); ?></label>
+                    <input type="text" id="city" name="city" value="<?php echo esc_attr($city); ?>" placeholder="<?php esc_attr_e('City...', 'the-admin-vault'); ?>">
+                </div>
+                <div class="tav-form-group">
+                    <label for="record_status"><?php esc_html_e('Record Status', 'the-admin-vault'); ?></label>
+                    <select id="record_status" name="record_status">
+                        <?php foreach (['candidate', 'screened', 'cleared_somewhere', 'flagged', 'rejected', 'archived'] as $status_opt): ?>
+                            <option value="<?php echo esc_attr($status_opt); ?>" <?php selected($record_status, $status_opt); ?>><?php echo esc_html(ucwords(str_replace('_', ' ', $status_opt))); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
             <div class="tav-form-group">
-                <label for="location"><?php esc_html_e('Location', 'the-admin-vault'); ?></label>
-                <input type="text" id="location" name="location" value="<?php echo esc_attr($location); ?>" placeholder="<?php esc_attr_e('Location (e.g., London, UK)', 'the-admin-vault'); ?>">
+                <label for="languages"><?php esc_html_e('Languages', 'the-admin-vault'); ?></label>
+                <select id="languages" name="languages[]" multiple size="5">
+                    <?php foreach (tav_get_language_choices() as $code => $label): ?>
+                        <option value="<?php echo esc_attr($code); ?>" <?php selected(in_array($code, $languages, true)); ?>><?php echo esc_html($label); ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <p class="description"><?php esc_html_e('Hold Ctrl / Cmd to select more than one.', 'the-admin-vault'); ?></p>
+            </div>
+
+            <?php if ($location && !$country): ?>
+            <div class="tav-form-group">
+                <label><?php esc_html_e('Legacy Location', 'the-admin-vault'); ?></label>
+                <input type="text" name="location" value="<?php echo esc_attr($location); ?>" readonly>
+            </div>
+            <?php endif; ?>
+
+            <div class="tav-form-row tav-form-row--2col">
+                <div class="tav-form-group">
+                    <label for="contact_email"><?php esc_html_e('Contact Email', 'the-admin-vault'); ?></label>
+                    <input type="email" id="contact_email" name="contact_email" value="<?php echo esc_attr($contact_email); ?>">
+                </div>
+                <div class="tav-form-group">
+                    <label for="engaged_with"><?php esc_html_e('Engaged With (orgs)', 'the-admin-vault'); ?></label>
+                    <textarea id="engaged_with" name="engaged_with" rows="2"><?php echo esc_textarea($engaged_with); ?></textarea>
+                </div>
             </div>
             
             <!-- Platforms -->
             <div class="tav-form-group">
                 <label><?php esc_html_e('Platforms', 'the-admin-vault'); ?></label>
+                <p class="tav-field-hint">
+                    <?php esc_html_e('Engagement is accepted up to 25%, warned above 15% and rejected above 40%. Record the figures date and denominator so rates are never averaged across different bases.', 'the-admin-vault'); ?>
+                </p>
                 <div id="platforms-container">
                     <?php 
                     if (empty($platforms)) {
@@ -436,10 +622,32 @@ if ($is_storytellers):
                                 <input type="number" name="platforms[<?php echo $index; ?>][follower_count]" value="<?php echo esc_attr($platform['follower_count'] ?? ''); ?>" placeholder="<?php esc_attr_e('Followers...', 'the-admin-vault'); ?>">
                             </div>
                             <div class="tav-form-group">
-                                <input type="number" step="0.01" name="platforms[<?php echo $index; ?>][engagement_rate]" value="<?php echo esc_attr($platform['engagement_rate'] ?? ''); ?>" placeholder="<?php esc_attr_e('Eng. %...', 'the-admin-vault'); ?>">
+                                <input type="number" step="0.01" min="0" max="40" name="platforms[<?php echo $index; ?>][engagement_rate]" value="<?php echo esc_attr($platform['engagement_rate'] ?? ''); ?>" placeholder="<?php esc_attr_e('Eng. %...', 'the-admin-vault'); ?>" class="tav-engagement-input">
                             </div>
                             <div class="tav-form-group">
                                 <input type="url" name="platforms[<?php echo $index; ?>][profile_url]" value="<?php echo esc_attr($platform['profile_url'] ?? ''); ?>" placeholder="<?php esc_attr_e('Profile URL...', 'the-admin-vault'); ?>">
+                            </div>
+                        </div>
+                        <div class="tav-form-row tav-form-row--4col tav-platform-row-meta">
+                            <div class="tav-form-group">
+                                <label class="tav-sublabel"><?php esc_html_e('Figures as of', 'the-admin-vault'); ?></label>
+                                <input type="date" name="platforms[<?php echo $index; ?>][figures_as_of]" value="<?php echo esc_attr($platform['figures_as_of'] ?? ''); ?>">
+                            </div>
+                            <div class="tav-form-group">
+                                <label class="tav-sublabel"><?php esc_html_e('Denominator', 'the-admin-vault'); ?></label>
+                                <select name="platforms[<?php echo $index; ?>][denominator_type]">
+                                    <?php foreach (tav_get_denominator_type_choices() as $val => $label): ?>
+                                        <option value="<?php echo esc_attr($val); ?>" <?php selected($platform['denominator_type'] ?? 'follower', $val); ?>><?php echo esc_html($label); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="tav-form-group">
+                                <label class="tav-sublabel"><?php esc_html_e('Sample size', 'the-admin-vault'); ?></label>
+                                <input type="number" min="1" name="platforms[<?php echo $index; ?>][sample_size]" value="<?php echo esc_attr($platform['sample_size'] ?? 12); ?>" placeholder="12">
+                            </div>
+                            <div class="tav-form-group">
+                                <label class="tav-sublabel"><?php esc_html_e('Normalized handle', 'the-admin-vault'); ?></label>
+                                <input type="text" value="<?php echo esc_attr($platform['normalized_handle'] ?? ''); ?>" readonly class="tav-input-readonly" placeholder="<?php esc_attr_e('Set on save', 'the-admin-vault'); ?>">
                             </div>
                         </div>
                         <?php if ($index > 0): ?>
@@ -457,10 +665,17 @@ if ($is_storytellers):
             </div>
             
             <!-- Average Engagement Rate (calculated, read-only) -->
-            <div class="tav-form-group">
-                <label for="engagement_rate"><?php esc_html_e('Average Engagement Rate', 'the-admin-vault'); ?></label>
-                <input type="text" id="engagement_rate" value="<?php echo esc_attr($engagement_rate ? $engagement_rate . '%' : '—'); ?>" placeholder="<?php esc_attr_e('Calculated from platforms', 'the-admin-vault'); ?>" readonly class="tav-input-readonly">
-                <p class="tav-field-hint"><?php esc_html_e('Auto-calculated from platform engagement rates above.', 'the-admin-vault'); ?></p>
+            <div class="tav-form-row tav-form-row--2col">
+                <div class="tav-form-group">
+                    <label for="engagement_rate"><?php esc_html_e('Average Engagement Rate (follower-based)', 'the-admin-vault'); ?></label>
+                    <input type="text" id="engagement_rate" value="<?php echo esc_attr($engagement_rate > 0 ? $engagement_rate . '%' : '—'); ?>" readonly class="tav-input-readonly">
+                    <p class="tav-field-hint"><?php esc_html_e('Follower-weighted across follower-based platform rows.', 'the-admin-vault'); ?></p>
+                </div>
+                <div class="tav-form-group">
+                    <label for="engagement_rate_view"><?php esc_html_e('Average Engagement Rate (view-based)', 'the-admin-vault'); ?></label>
+                    <input type="text" id="engagement_rate_view" value="<?php echo esc_attr($engagement_rate_view > 0 ? $engagement_rate_view . '%' : '—'); ?>" readonly class="tav-input-readonly">
+                    <p class="tav-field-hint"><?php esc_html_e('Kept separate — view-based rates are never averaged with follower-based ones.', 'the-admin-vault'); ?></p>
+                </div>
             </div>
             
             <!-- Niche -->
@@ -526,33 +741,14 @@ if ($is_storytellers):
                 <input type="date" id="date_added" name="date_added" value="<?php echo esc_attr($date_added); ?>" placeholder="<?php esc_attr_e('Date', 'the-admin-vault'); ?>">
             </div>
             
-            <!-- Organization Tags -->
+            <!-- Internal Tags -->
             <div class="tav-form-group">
-                <label for="organization_tags"><?php esc_html_e('Organization Tags', 'the-admin-vault'); ?></label>
-                <div class="tav-tags-input-wrap">
-                    <div class="tav-tags-display" id="tags-display">
-                        <?php 
-                        $tags_array = array_filter(array_map('trim', explode(',', $org_tags)));
-                        foreach ($tags_array as $tag): 
-                        ?>
-                            <span class="tav-tag-chip" data-tag="<?php echo esc_attr($tag); ?>">
-                                <?php echo esc_html($tag); ?>
-                                <button type="button" class="tav-tag-remove">&times;</button>
-                            </span>
-                        <?php endforeach; ?>
-                    </div>
-                    <input type="text" id="tags_input" class="tav-tags-input" placeholder="<?php esc_attr_e('Type and press Enter to add tag...', 'the-admin-vault'); ?>">
-                    <input type="hidden" name="organization_tags" id="organization_tags" value="<?php echo esc_attr($org_tags); ?>">
-                </div>
-            </div>
-            
-            <!-- Mark as Verified -->
-            <div class="tav-form-group tav-checkbox-group">
-                <label class="tav-checkbox-label">
-                    <input type="checkbox" name="is_verified" value="1" <?php checked($is_verified, true); ?>>
-                    <span class="tav-checkbox-custom"></span>
-                    <?php esc_html_e('Mark as verified (vetting complete)', 'the-admin-vault'); ?>
-                </label>
+                <label for="internal_tags"><?php esc_html_e('Internal Tags', 'the-admin-vault'); ?></label>
+                <select id="internal_tags" name="internal_tags[]" multiple size="4">
+                    <?php if (!is_wp_error($all_internal_tags)) : foreach ($all_internal_tags as $tag): ?>
+                        <option value="<?php echo esc_attr($tag->term_id); ?>" <?php echo in_array($tag->term_id, $internal_tag_ids, true) ? 'selected' : ''; ?>><?php echo esc_html($tag->name); ?></option>
+                    <?php endforeach; endif; ?>
+                </select>
             </div>
             
             <!-- Form Actions -->
@@ -573,25 +769,57 @@ if ($is_storytellers):
         var platformChoices = <?php echo json_encode($platform_choices); ?>;
         
         // Add Platform Row
+        var denominatorChoices = <?php echo json_encode(tav_get_denominator_type_choices()); ?>;
         var platformIndex = <?php echo count($platforms); ?>;
         $('#add-platform').on('click', function() {
             var optionsHtml = '<option value=""><?php esc_html_e('Select platform', 'the-admin-vault'); ?></option>';
             $.each(platformChoices, function(val, label) {
                 optionsHtml += '<option value="' + val + '">' + label + '</option>';
             });
-            
+
+            var denominatorHtml = '';
+            $.each(denominatorChoices, function(val, label) {
+                denominatorHtml += '<option value="' + val + '">' + label + '</option>';
+            });
+
             var html = '<div class="tav-repeater-row tav-platform-row" data-index="' + platformIndex + '">' +
                 '<div class="tav-form-row tav-form-row--5col">' +
                     '<div class="tav-form-group"><select name="platforms[' + platformIndex + '][platform_name]">' + optionsHtml + '</select></div>' +
                     '<div class="tav-form-group"><input type="text" name="platforms[' + platformIndex + '][handle]" placeholder="<?php esc_attr_e('Handle...', 'the-admin-vault'); ?>"></div>' +
                     '<div class="tav-form-group"><input type="number" name="platforms[' + platformIndex + '][follower_count]" placeholder="<?php esc_attr_e('Followers...', 'the-admin-vault'); ?>"></div>' +
-                    '<div class="tav-form-group"><input type="number" step="0.01" name="platforms[' + platformIndex + '][engagement_rate]" placeholder="<?php esc_attr_e('Eng. %...', 'the-admin-vault'); ?>"></div>' +
+                    '<div class="tav-form-group"><input type="number" step="0.01" min="0" max="40" class="tav-engagement-input" name="platforms[' + platformIndex + '][engagement_rate]" placeholder="<?php esc_attr_e('Eng. %...', 'the-admin-vault'); ?>"></div>' +
                     '<div class="tav-form-group"><input type="url" name="platforms[' + platformIndex + '][profile_url]" placeholder="<?php esc_attr_e('Profile URL...', 'the-admin-vault'); ?>"></div>' +
+                '</div>' +
+                '<div class="tav-form-row tav-form-row--4col tav-platform-row-meta">' +
+                    '<div class="tav-form-group"><label class="tav-sublabel"><?php esc_html_e('Figures as of', 'the-admin-vault'); ?></label><input type="date" name="platforms[' + platformIndex + '][figures_as_of]"></div>' +
+                    '<div class="tav-form-group"><label class="tav-sublabel"><?php esc_html_e('Denominator', 'the-admin-vault'); ?></label><select name="platforms[' + platformIndex + '][denominator_type]">' + denominatorHtml + '</select></div>' +
+                    '<div class="tav-form-group"><label class="tav-sublabel"><?php esc_html_e('Sample size', 'the-admin-vault'); ?></label><input type="number" min="1" name="platforms[' + platformIndex + '][sample_size]" value="12"></div>' +
+                    '<div class="tav-form-group"><label class="tav-sublabel"><?php esc_html_e('Normalized handle', 'the-admin-vault'); ?></label><input type="text" readonly class="tav-input-readonly" placeholder="<?php esc_attr_e('Set on save', 'the-admin-vault'); ?>"></div>' +
                 '</div>' +
                 '<button type="button" class="tav-repeater-remove" onclick="this.closest(\'.tav-repeater-row\').remove();">&times;</button>' +
             '</div>';
             $('#platforms-container').append(html);
             platformIndex++;
+        });
+
+        // Mirror the server-side engagement bounds while typing (§11.2).
+        $('#platforms-container').on('input', '.tav-engagement-input', function() {
+            var $input = $(this);
+            var rate   = parseFloat($input.val());
+            var $row   = $input.closest('.tav-platform-row');
+            $row.find('.tav-inline-warning').remove();
+            $input.removeClass('tav-input-error tav-input-warning');
+
+            if (isNaN(rate)) {
+                return;
+            }
+            if (rate > 40) {
+                $input.addClass('tav-input-error');
+                $input.after('<span class="tav-inline-warning tav-inline-warning--error"><?php echo esc_js(__('Above 40% — this will be rejected on save.', 'the-admin-vault')); ?></span>');
+            } else if (rate > 15) {
+                $input.addClass('tav-input-warning');
+                $input.after('<span class="tav-inline-warning"><?php echo esc_js(__('Above 15% — verify before saving.', 'the-admin-vault')); ?></span>');
+            }
         });
         
         // Add Sample Work Row
@@ -641,33 +869,6 @@ if ($is_storytellers):
             $('#profile_image').val('');
             $('#profile-image-preview').hide().html('');
             $('#profile-image-placeholder').show();
-        });
-        
-        // Tags Input
-        function updateTagsHidden() {
-            var tags = [];
-            $('#tags-display .tav-tag-chip').each(function() {
-                tags.push($(this).data('tag'));
-            });
-            $('#organization_tags').val(tags.join(', '));
-        }
-        
-        $('#tags_input').on('keydown', function(e) {
-            if (e.key === 'Enter' || e.key === ',') {
-                e.preventDefault();
-                var tag = $(this).val().trim();
-                if (tag) {
-                    var chip = '<span class="tav-tag-chip" data-tag="' + tag + '">' + tag + '<button type="button" class="tav-tag-remove">&times;</button></span>';
-                    $('#tags-display').append(chip);
-                    $(this).val('');
-                    updateTagsHidden();
-                }
-            }
-        });
-        
-        $(document).on('click', '.tav-tag-remove', function() {
-            $(this).parent('.tav-tag-chip').remove();
-            updateTagsHidden();
         });
     });
     </script>

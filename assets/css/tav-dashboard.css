@@ -1913,6 +1913,29 @@ body.tav-admin-portal-page .tav-main {
     vertical-align: middle;
 }
 
+.tav-st-modal-languages {
+    margin: 2px 0 0;
+    font-size: 13px;
+    color: var(--tav-text-muted);
+}
+
+.tav-st-modal-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 8px 0 0;
+}
+
+.tav-st-modal-engagement {
+    font-size: 13px;
+    color: var(--tav-text-secondary);
+}
+
+.tav-st-platform-item .tav-st-platform-asof {
+    color: var(--tav-text-muted);
+    font-style: italic;
+}
+
 .tav-st-modal-section {
     padding: 24px;
     border-bottom: 1px solid #f1f5f9;
@@ -2773,7 +2796,52 @@ body.tav-admin-portal-page .tav-main {
 
 .tav-requests-search-form {
     flex: 1;
-    max-width: 400px;
+    max-width: 520px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.tav-requests-search-form .tav-search-input-wrap {
+    flex: 1;
+}
+
+.tav-search-submit {
+    flex-shrink: 0;
+    min-height: 42px;
+    padding: 0 16px;
+    border: 1px solid var(--tav-border);
+    border-radius: 8px;
+    background: var(--tav-card-bg, #fff);
+    color: var(--tav-text-primary, #1e293b);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color .15s ease, background .15s ease;
+}
+
+.tav-search-submit:hover {
+    border-color: var(--tav-accent);
+    background: #f8fafc;
+}
+
+.tav-search-clear {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    color: var(--tav-text-muted);
+    text-decoration: none;
+    font-size: 18px;
+    line-height: 1;
+}
+
+.tav-search-clear:hover {
+    color: var(--tav-text-primary, #1e293b);
+    background: #f1f5f9;
 }
 
 .tav-search-input-wrap {
@@ -2805,6 +2873,7 @@ body.tav-admin-portal-page .tav-main {
 }
 
 .tav-search-input-wrap input[type="text"],
+.tav-search-input-wrap input[type="search"],
 .tav-search-input-wrap .tav-search-input,
 .tav-search-input-wrap .tav-requests-search,
 body.tav-page .tav-dashboard-wrap .tav-search-input-wrap input[type="text"],
@@ -3535,12 +3604,84 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-search-input-wrap .tav-searc
     grid-template-columns: 1fr 1fr;
 }
 
+.tav-form-row--3col {
+    grid-template-columns: 1fr 1fr 1fr;
+}
+
 .tav-form-row--4col {
     grid-template-columns: 1fr 1fr 1fr 1fr;
 }
 
 .tav-form-row--5col {
     grid-template-columns: 1fr 1fr 1fr 0.8fr 1.2fr;
+}
+
+/* Second line of a platform repeater row: provenance of the figures above it */
+.tav-platform-row-meta {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--tav-border);
+}
+
+.tav-sublabel {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--tav-text-secondary);
+}
+
+.tav-inline-warning {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+    color: #b45309;
+}
+
+.tav-inline-warning--error {
+    color: #b91c1c;
+}
+
+.tav-input-warning {
+    border-color: #f59e0b !important;
+}
+
+.tav-input-error {
+    border-color: #dc2626 !important;
+}
+
+/* Form-level notices above the storyteller panel */
+.tav-form-notice {
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.tav-form-notice ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    list-style: disc;
+}
+
+.tav-form-notice--error {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
+}
+
+.tav-form-notice--warning {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+}
+
+.tav-form-notice--success {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+    color: #166534;
 }
 
 .tav-form-row .tav-form-group {
@@ -3937,6 +4078,7 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-tags-input-wrap > input.tav-
 /* Responsive */
 @media (max-width: 768px) {
     .tav-form-row--2col,
+    .tav-form-row--3col,
     .tav-form-row--4col,
     .tav-form-row--5col {
         grid-template-columns: 1fr;
@@ -4463,6 +4605,72 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-tags-input-wrap > input.tav-
     color: #b91c1c;
     font-size: 13px;
     margin: 0 0 10px;
+}
+
+.tav-selection-hint {
+    color: var(--tav-text-secondary);
+    font-size: 12px;
+    margin: 0 0 10px;
+    text-align: right;
+}
+
+/* BriefCandidate stage on a creator row in fulfillment.
+   Scoped alongside the bare class so it beats `.tav-storyteller-list .tav-st-info span`. */
+.tav-storyteller-list .tav-st-info {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+}
+
+.tav-storyteller-list .tav-st-info .tav-stage-badge,
+.tav-stage-badge {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    margin-top: 2px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.tav-st-info .tav-stage-badge--screened,
+.tav-st-info .tav-stage-badge--client_ranked {
+    border-color: #93c5fd;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.tav-st-info .tav-stage-badge--in_clearance {
+    border-color: #fcd34d;
+    background: #fffbeb;
+    color: #b45309;
+}
+
+.tav-st-info .tav-stage-badge--cleared {
+    border-color: #86efac;
+    background: #f0fdf4;
+    color: #15803d;
+}
+
+.tav-st-info .tav-stage-badge--flagged,
+.tav-st-info .tav-stage-badge--rejected_at_screen {
+    border-color: #fca5a5;
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+.tav-st-info .tav-stage-badge--withdrawn {
+    border-color: #e2e8f0;
+    background: #f8fafc;
+    color: #94a3b8;
 }
 
 /* Fulfillment Footer */
@@ -6080,6 +6288,60 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-tags-input-wrap > input.tav-
     color: #64748b;
 }
 
+/* Creator record status (P0) — replaces the old verified pill */
+.tav-record-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 78px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1.5px solid #cbd5e1;
+    background: #fff;
+    color: #475569;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.tav-record-status--screened {
+    border-color: var(--tav-accent);
+    color: var(--tav-accent);
+}
+
+.tav-record-status--cleared_somewhere {
+    border-color: #16a34a;
+    color: #16a34a;
+}
+
+.tav-record-status--flagged {
+    border-color: #f59e0b;
+    color: #b45309;
+}
+
+.tav-record-status--rejected {
+    border-color: #dc2626;
+    color: #b91c1c;
+}
+
+.tav-record-status--archived {
+    border-color: #e2e8f0;
+    color: #94a3b8;
+}
+
+.tav-cell-languages {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+}
+
+/* City filter reuses the select chrome but must not show a dropdown caret */
+.tav-storytellers-text {
+    background-image: none;
+    padding-right: 14px;
+    cursor: text;
+}
+
 .tav-storytellers-table .tav-actions-wrap {
     gap: 8px;
 }
@@ -6427,4 +6689,129 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-storyteller-form-panel .tav-
     box-shadow: none !important;
     -webkit-box-shadow: none !important;
     outline: 0 !important;
+}
+
+/* Requests search / filter loading */
+@keyframes tav-requests-spin {
+    to { transform: rotate(360deg); }
+}
+
+.tav-requests-results {
+    position: relative;
+}
+
+.tav-requests-loading {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    background: rgba(255, 255, 255, 0.82);
+    border-radius: 8px;
+    pointer-events: none;
+}
+
+.tav-requests-results.is-loading .tav-requests-loading {
+    display: flex;
+}
+
+.tav-requests-results.is-loading .tav-requests-table-wrap,
+.tav-requests-results.is-loading .tav-requests-pagination {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+.tav-requests-spinner {
+    width: 28px;
+    height: 28px;
+    border: 3px solid #e2e8f0;
+    border-top-color: #269eb2;
+    border-radius: 50%;
+    animation: tav-requests-spin 0.75s linear infinite;
+}
+
+.tav-requests-loading-text {
+    font-size: 14px;
+    color: #64748b;
+}
+
+.tav-requests-toolbar.is-loading .tav-search-input,
+.tav-requests-toolbar.is-loading .tav-search-submit,
+.tav-filters-form.is-loading .tav-btn-filter,
+.tav-filters-form.is-loading select,
+.tav-filters-form.is-loading input[type="date"] {
+    opacity: 0.65;
+    pointer-events: none;
+}
+
+.tav-btn-filter.is-loading {
+    position: relative;
+    color: transparent !important;
+    pointer-events: none;
+}
+
+.tav-btn-filter.is-loading::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: tav-requests-spin 0.75s linear infinite;
+}
+
+.tav-storytellers-results {
+    position: relative;
+}
+
+.tav-storytellers-loading {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    background: rgba(255, 255, 255, 0.82);
+    border-radius: 8px;
+    pointer-events: none;
+}
+
+.tav-storytellers-results.is-loading .tav-storytellers-loading {
+    display: flex;
+}
+
+.tav-storytellers-results.is-loading .tav-storytellers-table-wrap,
+.tav-storytellers-results.is-loading .tav-storytellers-pagination {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+.tav-storytellers-spinner {
+    width: 28px;
+    height: 28px;
+    border: 3px solid #e2e8f0;
+    border-top-color: #269eb2;
+    border-radius: 50%;
+    animation: tav-requests-spin 0.75s linear infinite;
+}
+
+.tav-storytellers-loading-text {
+    font-size: 14px;
+    color: #64748b;
+}
+
+.tav-storytellers-toolbar.is-loading .tav-search-input,
+.tav-storytellers-toolbar.is-loading .tav-search-submit,
+.tav-storytellers-toolbar.is-loading .tav-storytellers-select,
+.tav-storytellers-toolbar.is-loading .tav-btn-filter {
+    opacity: 0.65;
+    pointer-events: none;
 }

@@ -89,13 +89,14 @@ No database tables are created. All data lives in standard WP posts, post meta, 
 
 ### Debug logging
 
-Verbose fulfillment logging writes to `ABSPATH . tav_debug.log`. Every write is gated behind `WP_DEBUG`, so the log only appears when:
+Fulfillment anomalies (invalid request ID, non-payable status, email failures) go through `error_log()`, so they land wherever `WP_DEBUG_LOG` points — normally `wp-content/debug.log`:
 
 ```php
 define('WP_DEBUG', true);
+define('WP_DEBUG_LOG', true);
 ```
 
-is set in `wp-config.php`. In production (`WP_DEBUG` off), no log file is created and no PII is written to the webroot.
+Nothing is written to the webroot. The earlier `tav_debug.log` file logging was removed in 1.5.1.
 
 ### Coding standards
 

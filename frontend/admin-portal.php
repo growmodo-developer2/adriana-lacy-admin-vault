@@ -7,15 +7,6 @@
 
 defined('ABSPATH') || exit;
 
-function tav_is_operator(): bool
-{
-    if (!is_user_logged_in()) {
-        return false;
-    }
-
-    return current_user_can('edit_storytellers') || current_user_can('manage_options');
-}
-
 function tav_get_admin_portal_url(): string
 {
     $page = get_page_by_path('admin-dashboard');
@@ -24,6 +15,93 @@ function tav_get_admin_portal_url(): string
     }
 
     return home_url('/admin-dashboard/');
+}
+
+/**
+ * Query vars preserved on the front-end admin portal.
+ */
+function tav_portal_query_vars(): array
+{
+    return [
+        'view',
+        'tab',
+        'req_search',
+        'st_search',
+        'status_filter',
+        'client_id',
+        'niche',
+        'date_from',
+        'date_to',
+        'request_id',
+        'paged',
+        's',
+        'notified',
+        'error',
+        'saved',
+        'tav_form_error',
+        // Storyteller list geography filters (P0 — replaced free-text `loc`)
+        'st_country',
+        'st_city',
+        'st_language',
+        // Fulfillment search filters
+        's_term',
+        's_niche',
+        's_country',
+        's_city',
+        's_language',
+        's_platform',
+        's_followers',
+        's_engagement',
+    ];
+}
+
+add_filter('query_vars', static function (array $vars): array {
+    return array_merge($vars, tav_portal_query_vars());
+});
+
+/**
+ * Whether a URL targets the front-end admin portal page.
+ */
+function tav_is_admin_portal_url(?string $url = null): bool
+{
+    if ($url === null || $url === '') {
+        $path = trim((string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH), '/');
+    } else {
+        $path = trim((string) parse_url($url, PHP_URL_PATH), '/');
+    }
+
+    $home_path = trim((string) parse_url(home_url(), PHP_URL_PATH), '/');
+    if ($home_path !== '' && str_starts_with($path, $home_path . '/')) {
+        $path = substr($path, strlen($home_path) + 1);
+    }
+
+    return $path === 'admin-dashboard';
+}
+
+/**
+ * Keep filter/search query args on /admin-dashboard/ (avoid canonical strip + page= conflicts).
+ */
+add_filter('redirect_canonical', static function ($redirect_url, $requested_url) {
+    if (tav_is_admin_portal_url($requested_url)) {
+        return false;
+    }
+
+    return $redirect_url;
+}, 10, 2);
+
+/**
+ * Hidden fields for dashboard GET forms (wp-admin vs front-end portal).
+ */
+function tav_render_dashboard_form_hiddens(string $view): void
+{
+    if (tav_is_frontend_portal_context()) {
+        printf('<input type="hidden" name="view" value="%s">', esc_attr($view));
+
+        return;
+    }
+
+    echo '<input type="hidden" name="page" value="tav-dashboard">';
+    printf('<input type="hidden" name="view" value="%s">', esc_attr($view));
 }
 
 /**

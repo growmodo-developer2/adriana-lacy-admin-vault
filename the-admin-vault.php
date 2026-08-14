@@ -3,7 +3,7 @@
  * Plugin Name:  The Admin Vault
  * Plugin URI:   https://github.com/oyic/the-admin-vault
  * Description:  A private, admin-only vault for managing Storyteller profiles — social handles, verified metrics, private contact info, and authenticity scores. Built on ACF Pro.
- * Version:      1.4.7
+ * Version:      1.6.0
  * Author:       OYIC
  * Author URI:   https://oyic.com
  * License:      GPL-2.0-or-later
@@ -16,9 +16,21 @@ defined('ABSPATH') || exit;
 /*--------------------------------------------------------------
  * Constants
  *------------------------------------------------------------*/
-define('TAV_VERSION', '1.4.7');
+define('TAV_VERSION', '1.6.0');
 define('TAV_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('TAV_PLUGIN_URL', plugin_dir_url(__FILE__));
+
+/*--------------------------------------------------------------
+ * P0 includes — BriefCandidate, schema, roles, migration
+ *------------------------------------------------------------*/
+require_once TAV_PLUGIN_DIR . 'includes/geo-data.php';
+require_once TAV_PLUGIN_DIR . 'includes/cpt-brief-candidate.php';
+require_once TAV_PLUGIN_DIR . 'includes/roles.php';
+require_once TAV_PLUGIN_DIR . 'includes/brief-candidate-helpers.php';
+require_once TAV_PLUGIN_DIR . 'includes/acf-brief-candidate.php';
+require_once TAV_PLUGIN_DIR . 'includes/platform-handles.php';
+require_once TAV_PLUGIN_DIR . 'includes/acf-storyteller-p0.php';
+require_once TAV_PLUGIN_DIR . 'includes/migrate-p0.php';
 
 /*--------------------------------------------------------------
  * Load Admin Dashboard
@@ -163,6 +175,10 @@ function tav_add_caps(): void
 
     foreach ($caps as $cap) {
         $role->add_cap($cap);
+    }
+
+    if (function_exists('tav_grant_brief_candidate_caps_to_role')) {
+        tav_grant_brief_candidate_caps_to_role('administrator');
     }
 }
 
@@ -317,6 +333,39 @@ function tav_register_acf_fields(): void
                         'type' => 'url',
                         'wrapper' => ['width' => '50'],
                     ],
+                    [
+                        'key' => 'field_tav_plat_normalized_handle',
+                        'label' => __('Normalized Handle', 'the-admin-vault'),
+                        'name' => 'normalized_handle',
+                        'type' => 'text',
+                        'readonly' => 1,
+                        'wrapper' => ['width' => '25'],
+                    ],
+                    [
+                        'key' => 'field_tav_plat_figures_as_of',
+                        'label' => __('Figures As Of', 'the-admin-vault'),
+                        'name' => 'figures_as_of',
+                        'type' => 'date_picker',
+                        'return_format' => 'Y-m-d',
+                        'wrapper' => ['width' => '25'],
+                    ],
+                    [
+                        'key' => 'field_tav_plat_denominator_type',
+                        'label' => __('Denominator Type', 'the-admin-vault'),
+                        'name' => 'denominator_type',
+                        'type' => 'select',
+                        'choices' => tav_get_denominator_type_choices(),
+                        'default_value' => 'follower',
+                        'wrapper' => ['width' => '25'],
+                    ],
+                    [
+                        'key' => 'field_tav_plat_sample_size',
+                        'label' => __('Sample Size', 'the-admin-vault'),
+                        'name' => 'sample_size',
+                        'type' => 'number',
+                        'default_value' => 12,
+                        'wrapper' => ['width' => '25'],
+                    ],
                 ],
             ],
 
@@ -454,18 +503,6 @@ function tav_register_acf_fields(): void
                 'wrapper' => ['width' => '100'],
             ],
 
-            /* ── Organization Tags (Text) ─────────────── */
-            [
-                'key'          => 'field_tav_org_tags',
-                'name'         => 'organization_tags',
-                'label'        => __('Organization Tags', 'the-admin-vault'),
-                'type'         => 'text',
-                'instructions' => __('Comma-separated tags for internal organization (e.g. "climate-focus, high-priority")', 'the-admin-vault'),
-                'placeholder'  => __('e.g. climate-focus, high-priority', 'the-admin-vault'),
-                'parent'       => 'group_tav_storyteller',
-                'wrapper'      => ['width' => '50'],
-            ],
-
             /* ── Date Added (Date Picker) ─────────────── */
             [
                 'key'            => 'field_tav_date_added',
@@ -479,17 +516,6 @@ function tav_register_acf_fields(): void
                 'wrapper'        => ['width' => '25'],
             ],
 
-            /* ── Mark as Verified (True/False) ────────── */
-            [
-                'key'           => 'field_tav_is_verified',
-                'name'          => 'is_verified',
-                'label'         => __('Mark as verified (vetting complete)', 'the-admin-vault'),
-                'type'          => 'true_false',
-                'ui'            => 1,
-                'default_value' => 0,
-                'parent'        => 'group_tav_storyteller',
-                'wrapper'       => ['width' => '25'],
-            ],
         ],
 
         /* ── Location rule: only on Storyteller CPT ──── */
@@ -978,19 +1004,9 @@ function tav_persist_avg_engagement_rate($post_id): void
         return;
     }
 
-    $rates = [];
-    $rows  = get_field('platforms_repeater', $post_id); // array of rows after ACF save
+    $rows  = get_field('platforms_repeater', $post_id);
 
-    if (!empty($rows) && is_array($rows)) {
-        foreach ($rows as $row) {
-            $rate = isset($row['engagement_rate']) ? (float) $row['engagement_rate'] : 0.0;
-            if ($rate > 0) {
-                $rates[] = $rate;
-            }
-        }
-    }
-
-    $avg = !empty($rates) ? round(array_sum($rates) / count($rates), 2) : 0.0;
+    $avg = is_array($rows) ? tav_get_primary_engagement_rate($rows) : 0.0;
 
     update_post_meta($post_id, 'tav_avg_engagement_rate', $avg);
 
@@ -1008,15 +1024,6 @@ function tav_persist_avg_engagement_rate($post_id): void
 
     update_post_meta($post_id, 'tav_total_followers', $total_followers);
     update_post_meta($post_id, 'tav_platforms', implode(',', array_unique($platform_slugs)));
-
-    // Sync the is_verified toggle to campaign_status: checking the box
-    // promotes the storyteller to 'verified' without forcing the admin
-    // to also change the select. campaign_status remains the source of
-    // truth — this just makes the checkbox a convenient shortcut.
-    $is_verified = get_field('is_verified', $post_id);
-    if ($is_verified) {
-        update_field('campaign_status', 'verified', $post_id);
-    }
 }
 
 /*--------------------------------------------------------------
@@ -1175,11 +1182,53 @@ function tav_handle_storyteller_form_submission(): void
         wp_die(__('Security check failed.', 'the-admin-vault'));
     }
 
-    if (!current_user_can('manage_options')) {
+    // Reviewers and researchers own creator records too (WS-9), so the gate is the
+    // storyteller capability rather than full site administration.
+    if (!current_user_can('edit_storytellers')) {
         wp_die(__('You do not have permission to perform this action.', 'the-admin-vault'));
     }
 
     $post_id = !empty($_POST['post_id']) ? intval($_POST['post_id']) : 0;
+
+    // Platform rows are validated before anything is written: a rejected handle or
+    // an out-of-bounds engagement rate must not leave half-saved data behind.
+    $submitted_platforms = [];
+    if (!empty($_POST['platforms']) && is_array($_POST['platforms'])) {
+        foreach ($_POST['platforms'] as $platform) {
+            if (empty($platform['platform_name']) && empty($platform['handle'])) {
+                continue;
+            }
+            $handle = sanitize_text_field($platform['handle'] ?? '');
+            $submitted_platforms[] = [
+                'platform_name'     => sanitize_text_field($platform['platform_name'] ?? ''),
+                'handle'            => $handle,
+                'normalized_handle' => tav_normalize_platform_handle($handle),
+                'follower_count'    => intval($platform['follower_count'] ?? 0),
+                'profile_url'       => esc_url_raw($platform['profile_url'] ?? ''),
+                'engagement_rate'   => floatval($platform['engagement_rate'] ?? 0),
+                'figures_as_of'     => sanitize_text_field($platform['figures_as_of'] ?? ''),
+                'denominator_type'  => array_key_exists((string) ($platform['denominator_type'] ?? ''), tav_get_denominator_type_choices())
+                    ? sanitize_text_field($platform['denominator_type'])
+                    : 'follower',
+                'sample_size'       => max(1, intval($platform['sample_size'] ?? 12)),
+            ];
+        }
+    }
+
+    $prepared_platforms = tav_prepare_platform_rows($submitted_platforms, $post_id);
+    if (is_wp_error($prepared_platforms)) {
+        $back = $post_id > 0
+            ? tav_get_dashboard_view_url('edit-teller', [
+                'post_id'        => $post_id,
+                'tav_form_error' => $prepared_platforms->get_error_message(),
+            ])
+            : tav_get_dashboard_view_url('add-teller', [
+                'tav_form_error' => $prepared_platforms->get_error_message(),
+            ]);
+
+        wp_safe_redirect($back);
+        exit;
+    }
     $first_name = sanitize_text_field($_POST['first_name'] ?? '');
     $last_name = sanitize_text_field($_POST['last_name'] ?? '');
     $full_name = trim($first_name . ' ' . $last_name);
@@ -1206,8 +1255,28 @@ function tav_handle_storyteller_form_submission(): void
         // Bio
         update_field('bio', sanitize_textarea_field($_POST['bio'] ?? ''), $post_id);
 
-        // Location
-        update_field('location', sanitize_text_field($_POST['location'] ?? ''), $post_id);
+        // Location (legacy bridge — prefer country + city)
+        $country = sanitize_text_field($_POST['country'] ?? '');
+        $city    = sanitize_text_field($_POST['city'] ?? '');
+        update_field('country', $country, $post_id);
+        update_field('city', $city, $post_id);
+        if ($country || $city) {
+            update_field('location', tav_format_location_display($country, $city), $post_id);
+        } else {
+            update_field('location', sanitize_text_field($_POST['location'] ?? ''), $post_id);
+        }
+
+        $languages = isset($_POST['languages']) ? array_map('sanitize_text_field', (array) $_POST['languages']) : [];
+        update_field('languages', array_values(array_intersect($languages, array_keys(tav_get_language_choices()))), $post_id);
+
+        update_field('record_status', sanitize_text_field($_POST['record_status'] ?? 'candidate'), $post_id);
+        update_field('contact_email', sanitize_email($_POST['contact_email'] ?? ''), $post_id);
+        update_field('takes_sponsored_work', isset($_POST['takes_sponsored_work']) ? 1 : 0, $post_id);
+        update_field('engaged_with', sanitize_textarea_field($_POST['engaged_with'] ?? ''), $post_id);
+
+        if (!get_field('added_by', $post_id)) {
+            update_field('added_by', get_current_user_id(), $post_id);
+        }
 
         // Profile Image
         $profile_image = intval($_POST['profile_image'] ?? 0);
@@ -1219,21 +1288,8 @@ function tav_handle_storyteller_form_submission(): void
             delete_post_thumbnail($post_id);
         }
 
-        // Platforms
-        $platforms = [];
-        if (!empty($_POST['platforms']) && is_array($_POST['platforms'])) {
-            foreach ($_POST['platforms'] as $platform) {
-                if (!empty($platform['platform_name']) || !empty($platform['handle'])) {
-                    $platforms[] = [
-                        'platform_name'   => sanitize_text_field($platform['platform_name'] ?? ''),
-                        'handle'          => sanitize_text_field($platform['handle'] ?? ''),
-                        'follower_count'  => intval($platform['follower_count'] ?? 0),
-                        'profile_url'     => esc_url_raw($platform['profile_url'] ?? ''),
-                        'engagement_rate' => floatval($platform['engagement_rate'] ?? 0),
-                    ];
-                }
-            }
-        }
+        // Platforms — already normalized and validated above.
+        $platforms = $prepared_platforms;
         update_field('platforms_repeater', $platforms, $post_id);
 
         // Sample Work
@@ -1252,14 +1308,16 @@ function tav_handle_storyteller_form_submission(): void
         }
         update_field('sample_work', $sample_works, $post_id);
 
-        // Organization Tags
-        update_field('organization_tags', sanitize_text_field($_POST['organization_tags'] ?? ''), $post_id);
-
         // Date Added
         update_field('date_added', sanitize_text_field($_POST['date_added'] ?? ''), $post_id);
+    }
 
-        // Is Verified
-        update_field('is_verified', isset($_POST['is_verified']) ? 1 : 0, $post_id);
+    // Internal tags taxonomy
+    if (!empty($_POST['internal_tags']) && is_array($_POST['internal_tags'])) {
+        $tag_ids = array_map('intval', $_POST['internal_tags']);
+        wp_set_post_terms($post_id, $tag_ids, 'vs_internal_tag');
+    } elseif (isset($_POST['internal_tags'])) {
+        wp_set_post_terms($post_id, [], 'vs_internal_tag');
     }
 
     // Save Niches (taxonomy)
@@ -1275,24 +1333,25 @@ function tav_handle_storyteller_form_submission(): void
         acf_flush_value_cache($post_id);
     }
     clean_post_cache($post_id);
-    
-    // Manually calculate and save engagement rate (in case ACF hook doesn't fire)
-    $rates = [];
-    if (!empty($platforms)) {
-        foreach ($platforms as $p) {
-            $rate = floatval($p['engagement_rate'] ?? 0);
-            if ($rate > 0) {
-                $rates[] = $rate;
-            }
-        }
-    }
-    $avg = !empty($rates) ? round(array_sum($rates) / count($rates), 2) : 0.0;
-    update_post_meta($post_id, 'tav_avg_engagement_rate', $avg);
+
+    // Written here as well as in the ACF hook, so the list and fulfillment filters
+    // reflect the save even when the hook does not fire.
+    update_post_meta($post_id, 'tav_avg_engagement_rate', tav_get_primary_engagement_rate($platforms));
     
     // Also trigger ACF save action for any other hooks
     do_action('acf/save_post', $post_id);
 
-    // Redirect back to storytellers list
+    // Soft warnings (high-but-plausible rates, missing or stale figure dates) do not
+    // block the save, so return to the record rather than the list — otherwise the
+    // operator never sees them.
+    if (!empty(tav_get_platform_row_warnings($platforms))) {
+        wp_safe_redirect(tav_get_dashboard_view_url('edit-teller', [
+            'post_id' => $post_id,
+            'saved'   => '1',
+        ]));
+        exit;
+    }
+
     wp_safe_redirect(tav_get_dashboard_view_url('storytellers', ['saved' => '1']));
     exit;
 }
