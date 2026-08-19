@@ -82,6 +82,7 @@ function tav_register_brief_candidate_acf_fields(): void
                 'layout'     => 'block',
                 'sub_fields' => [
                     ['key' => 'field_bc_sb_checklist_version', 'label' => __('Checklist Version', 'the-admin-vault'), 'name' => 'disqualifier_checklist_version', 'type' => 'text'],
+                    ['key' => 'field_bc_sb_dq_checked', 'label' => __('Disqualifier Checked (JSON)', 'the-admin-vault'), 'name' => 'disqualifier_checked', 'type' => 'textarea', 'rows' => 2, 'instructions' => __('Stored by brief workspace UI.', 'the-admin-vault')],
                     ['key' => 'field_bc_sb_auth_result', 'label' => __('Audience Authenticity Result', 'the-admin-vault'), 'name' => 'audience_authenticity_result', 'type' => 'select', 'choices' => ['pass' => 'Pass', 'review' => 'Review', 'fail' => 'Fail'], 'allow_null' => 1],
                     ['key' => 'field_bc_sb_auth_method', 'label' => __('Authenticity Method', 'the-admin-vault'), 'name' => 'audience_authenticity_method', 'type' => 'text'],
                     ['key' => 'field_bc_sb_auth_date', 'label' => __('Authenticity Date', 'the-admin-vault'), 'name' => 'audience_authenticity_date', 'type' => 'date_picker', 'return_format' => 'Y-m-d'],

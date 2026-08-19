@@ -66,6 +66,23 @@ if (isset($_GET['notified']) && $_GET['notified'] == '1') {
 if (isset($_GET['error']) && $_GET['error'] === 'not_paid') {
     echo '<div class="notice notice-error is-dismissible"><p>' . __('Cannot fulfill: this request has not been paid yet.', 'the-admin-vault') . '</p></div>';
 }
+if (isset($_GET['assignment_offered']) && $_GET['assignment_offered'] === '1') {
+    echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Brief offered to researcher. They have been notified by email and must accept within 4 business hours.', 'the-admin-vault') . '</p></div>';
+}
+if (!empty($_GET['assignment_error'])) {
+    $assignment_errors = [
+        'payment_gate'      => __('Cannot offer assignment until the brief is paid or invoiced.', 'the-admin-vault'),
+        'invalid_researcher'=> __('Selected user is not a valid researcher.', 'the-admin-vault'),
+        'invalid_assignment'=> __('Invalid brief or researcher selection.', 'the-admin-vault'),
+    ];
+    $err_code = sanitize_key(wp_unslash($_GET['assignment_error']));
+    $err_msg  = $assignment_errors[$err_code] ?? __('Could not offer this assignment. Please try again.', 'the-admin-vault');
+    echo '<div class="notice notice-error is-dismissible"><p>' . esc_html($err_msg) . '</p></div>';
+}
+
+$tav_researcher_choices = function_exists('tav_get_researcher_user_choices')
+    ? tav_get_researcher_user_choices()
+    : [];
 ?>
 
 <div class="tav-page-header tav-requests-header">
@@ -475,6 +492,52 @@ $requests_form_action = tav_get_dashboard_view_url('requests');
                                             <?php esc_html_e('View', 'the-admin-vault'); ?>
                                         </button>
                                 <?php endswitch; ?>
+
+                                <?php
+                                if (function_exists('tav_get_brief_assignment')) {
+                                    $p1_assignment = tav_get_brief_assignment($req_id);
+                                    $p1_ast        = (string) ($p1_assignment['assignment_status'] ?? 'unassigned');
+                                    $p1_choices    = function_exists('tav_get_assignment_status_choices')
+                                        ? tav_get_assignment_status_choices()
+                                        : [];
+
+                                    if ($p1_ast !== 'unassigned' && $p1_ast !== '') :
+                                        $researcher_id = (int) ($p1_assignment['researcher_id'] ?? 0);
+                                        $researcher_name = $researcher_id > 0
+                                            ? (get_userdata($researcher_id)->display_name ?? ('#' . $researcher_id))
+                                            : '—';
+                                        ?>
+                                        <span class="tav-text-muted" style="display:block;font-size:12px;margin-top:6px;">
+                                            <?php
+                                            printf(
+                                                /* translators: 1: assignment status label, 2: researcher name */
+                                                esc_html__('Researcher: %2$s (%1$s)', 'the-admin-vault'),
+                                                esc_html($p1_choices[$p1_ast] ?? $p1_ast),
+                                                esc_html($researcher_name)
+                                            );
+                                            ?>
+                                        </span>
+                                    <?php
+                                    endif;
+
+                                    if (function_exists('tav_brief_can_offer_researcher') && tav_brief_can_offer_researcher($req_id) && !empty($tav_researcher_choices)) :
+                                        ?>
+                                        <button type="button"
+                                                class="tav-action-btn tav-action-assign tav-open-request-modal"
+                                                data-modal="tav-assign-modal-<?php echo esc_attr($req_id); ?>">
+                                            <?php esc_html_e('Offer Researcher', 'the-admin-vault'); ?>
+                                        </button>
+                                    <?php
+                                    elseif ($p1_ast === 'accepted' && function_exists('tav_get_dashboard_view_url')) :
+                                        ?>
+                                        <a href="<?php echo esc_url(tav_get_dashboard_view_url('brief-workspace', ['request_id' => $req_id])); ?>"
+                                           class="tav-action-btn tav-action-continue-vetting">
+                                            <?php esc_html_e('Brief Workspace', 'the-admin-vault'); ?>
+                                        </a>
+                                    <?php
+                                    endif;
+                                }
+                                ?>
                             </div>
                         </td>
                     </tr>
@@ -1186,6 +1249,72 @@ if (!empty($page_requests)) :
     <?php endforeach;
     wp_reset_postdata();
 endif; ?>
+
+<?php
+/* ─────────────────────────────────────────────────────────────
+ * P1 — Offer brief to researcher modals
+ * ───────────────────────────────────────────────────────────── */
+if (!empty($page_requests) && !empty($tav_researcher_choices)) :
+    foreach ($page_requests as $post) :
+        setup_postdata($post);
+        $assign_req_id = $post->ID;
+
+        if (!function_exists('tav_brief_can_offer_researcher') || !tav_brief_can_offer_researcher($assign_req_id)) {
+            continue;
+        }
+
+        $assign_title = function_exists('ccc_get_request_display_name')
+            ? ccc_get_request_display_name($assign_req_id)
+            : get_the_title($assign_req_id);
+        ?>
+        <div id="tav-assign-modal-<?php echo esc_attr($assign_req_id); ?>" class="tav-modal" role="dialog" aria-modal="true" aria-label="<?php esc_attr_e('Offer researcher', 'the-admin-vault'); ?>">
+            <div class="tav-modal-overlay tav-close-request-modal"></div>
+            <div class="tav-modal-container tav-req-modal-container">
+                <div class="tav-modal-header">
+                    <div>
+                        <h2><?php esc_html_e('Offer Brief to Researcher', 'the-admin-vault'); ?></h2>
+                        <p class="tav-req-modal-sub"><?php echo esc_html($assign_title); ?> &middot; #<?php echo esc_html((string) $assign_req_id); ?></p>
+                    </div>
+                    <button type="button" class="tav-modal-close tav-close-request-modal" aria-label="<?php esc_attr_e('Close', 'the-admin-vault'); ?>">&times;</button>
+                </div>
+                <div class="tav-modal-body">
+                    <p class="tav-text-muted"><?php esc_html_e('The researcher receives an email and has 4 business hours to accept or decline. A backup researcher is optional.', 'the-admin-vault'); ?></p>
+                    <form method="post" action="<?php echo esc_url(tav_get_dashboard_view_url('requests')); ?>" class="tav-inline-form" style="margin-top:1rem;">
+                        <?php wp_nonce_field('tav_offer_assignment', 'tav_offer_nonce'); ?>
+                        <input type="hidden" name="view" value="requests">
+                        <input type="hidden" name="tav_offer_assignment" value="1">
+                        <input type="hidden" name="request_id" value="<?php echo esc_attr((string) $assign_req_id); ?>">
+
+                        <div class="tav-form-group" style="margin-bottom:1rem;">
+                            <label for="tav-researcher-<?php echo esc_attr($assign_req_id); ?>"><?php esc_html_e('Primary researcher', 'the-admin-vault'); ?></label>
+                            <select id="tav-researcher-<?php echo esc_attr($assign_req_id); ?>" name="researcher_id" required style="width:100%;max-width:420px;">
+                                <option value=""><?php esc_html_e('Select researcher…', 'the-admin-vault'); ?></option>
+                                <?php foreach ($tav_researcher_choices as $uid => $label) : ?>
+                                    <option value="<?php echo esc_attr((string) $uid); ?>"><?php echo esc_html($label); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="tav-form-group" style="margin-bottom:1.25rem;">
+                            <label for="tav-backup-<?php echo esc_attr($assign_req_id); ?>"><?php esc_html_e('Backup researcher (optional)', 'the-admin-vault'); ?></label>
+                            <select id="tav-backup-<?php echo esc_attr($assign_req_id); ?>" name="backup_researcher_id" style="width:100%;max-width:420px;">
+                                <option value="0"><?php esc_html_e('None', 'the-admin-vault'); ?></option>
+                                <?php foreach ($tav_researcher_choices as $uid => $label) : ?>
+                                    <option value="<?php echo esc_attr((string) $uid); ?>"><?php echo esc_html($label); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <button type="submit" class="tav-btn tav-btn-primary"><?php esc_html_e('Send Offer', 'the-admin-vault'); ?></button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <?php
+    endforeach;
+    wp_reset_postdata();
+endif;
+?>
 
 <!-- Modal JS -->
 <script>

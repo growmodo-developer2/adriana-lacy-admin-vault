@@ -404,6 +404,12 @@ function tav_admin_portal_handle_post_actions(): void
     if (function_exists('tav_process_fulfillment_submission')) {
         tav_process_fulfillment_submission();
     }
+    if (function_exists('tav_process_assignment_actions')) {
+        tav_process_assignment_actions();
+    }
+    if (function_exists('tav_process_brief_workspace_submission')) {
+        tav_process_brief_workspace_submission();
+    }
 }
 add_action('template_redirect', 'tav_admin_portal_handle_post_actions', 0);
 

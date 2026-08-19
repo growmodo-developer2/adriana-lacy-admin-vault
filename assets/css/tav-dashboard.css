@@ -6815,3 +6815,433 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-storyteller-form-panel .tav-
     opacity: 0.65;
     pointer-events: none;
 }
+
+/* ── Brief workspace (P1 Phase 2) ─────────────────────────────── */
+.tav-workspace-candidates .tav-bc-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.tav-bc-row {
+    border: 1px solid var(--tav-border, #e2e8f0);
+    border-radius: 8px;
+    background: #fff;
+    overflow: hidden;
+}
+
+.tav-bc-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.875rem 1rem;
+    cursor: pointer;
+    list-style: none;
+    font-weight: 500;
+}
+
+.tav-bc-summary::-webkit-details-marker {
+    display: none;
+}
+
+.tav-bc-summary-name {
+    font-weight: 600;
+    flex: 1 1 auto;
+    min-width: 120px;
+}
+
+.tav-bc-stale-badge {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #b45309;
+    background: #fef3c7;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.tav-bc-panel {
+    padding: 0 1rem 1rem;
+    border-top: 1px solid var(--tav-border, #e2e8f0);
+}
+
+.tav-bc-section {
+    margin-top: 1rem;
+    padding: 1rem;
+    border-radius: 6px;
+}
+
+.tav-field-inherited {
+    background: #f8fafc;
+    border-left: 3px solid #94a3b8;
+}
+
+.tav-field-fresh {
+    background: #f0f9ff;
+    border-left: 3px solid #0ea5e9;
+}
+
+.tav-field-legend {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    margin-right: 4px;
+    vertical-align: middle;
+}
+
+.tav-field-legend--inherited {
+    background: #94a3b8;
+}
+
+.tav-field-legend--fresh {
+    background: #0ea5e9;
+}
+
+.tav-workspace-legend {
+    margin-top: 0.75rem;
+    font-size: 12px;
+}
+
+.tav-bc-section h3,
+.tav-bc-section h4 {
+    margin: 0 0 0.75rem;
+    font-size: 14px;
+}
+
+.tav-bc-platform-list {
+    margin: 0;
+    padding-left: 1.25rem;
+    font-size: 13px;
+}
+
+.tav-figures-stale {
+    color: #dc2626;
+    font-weight: 500;
+}
+
+.tav-bc-freshness-warn {
+    margin: 0.75rem 0 0;
+    padding: 0.5rem 0.75rem;
+    background: #fef2f2;
+    color: #991b1b;
+    border-radius: 4px;
+    font-size: 13px;
+}
+
+.tav-bc-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+}
+
+.tav-bc-form .tav-form-group {
+    margin-bottom: 0.75rem;
+}
+
+.tav-bc-form .tav-form-group label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 4px;
+    color: #475569;
+}
+
+.tav-bc-form input[type="text"],
+.tav-bc-form input[type="url"],
+.tav-bc-form input[type="date"],
+.tav-bc-form select,
+.tav-bc-form textarea {
+    width: 100%;
+    max-width: 100%;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+.tav-dq-fieldset {
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 0.75rem 1rem;
+    margin: 0.75rem 0;
+}
+
+.tav-dq-tier-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748b;
+    margin: 0.75rem 0 0.35rem;
+}
+
+.tav-dq-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    font-size: 13px;
+    margin: 0.35rem 0;
+    font-weight: 400;
+}
+
+.tav-bc-conflict-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px dashed #e2e8f0;
+}
+
+.tav-bc-conflict-row textarea {
+    grid-column: 1 / -1;
+}
+
+.tav-bc-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid #e2e8f0;
+}
+
+.tav-bc-qa-section {
+    margin-top: 1rem;
+    border: 2px solid #f59e0b;
+}
+
+/* ── Pipeline board (P1 Phase 3) ────────────────────────────────── */
+.tav-pipeline-table-wrap {
+    overflow-x: auto;
+}
+
+.tav-pipeline-table {
+    font-size: 13px;
+}
+
+.tav-pipeline-row--overdue {
+    background: #fef2f2;
+}
+
+.tav-pipeline-overdue-badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #991b1b;
+    background: #fecaca;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-top: 4px;
+}
+
+.tav-pipeline-paused-badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 600;
+    color: #1e40af;
+    background: #dbeafe;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-top: 4px;
+}
+
+.tav-pipeline-overdue-summary {
+    color: #dc2626;
+    font-weight: 600;
+}
+
+.tav-payment-pill {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.tav-payment-paid {
+    background: #d1fae5;
+    color: #065f46;
+}
+
+.tav-payment-outstanding {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+/* ── P1 UI shells (Build Spec §4, §8, §11) ─────────────────────── */
+.tav-ui-shell-notice {
+    margin-bottom: 1.25rem;
+}
+
+.tav-ui-shell-tag {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 0.1rem 0.45rem;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #1e40af;
+    background: #dbeafe;
+    border-radius: 4px;
+    vertical-align: middle;
+}
+
+.tav-ui-shell-section {
+    margin: 1rem 0;
+    padding: 1rem;
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+    background: #f8fafc;
+}
+
+.tav-sidebar-section-label--inline {
+    margin-top: 0.5rem;
+}
+
+.tav-exceptions-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 1rem;
+}
+
+.tav-exceptions-section .tav-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.tav-card-desc {
+    margin: 0 0 0.75rem;
+    font-size: 13px;
+}
+
+.tav-empty-inline {
+    color: #94a3b8;
+    font-size: 13px;
+}
+
+.tav-risk-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.tav-radio-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    font-size: 13px;
+    background: #fff;
+}
+
+.tav-subsection-title {
+    margin: 1.25rem 0 0.5rem;
+    font-size: 0.95rem;
+}
+
+.tav-form-shell fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+}
+
+.tav-role-list {
+    margin: 0;
+    padding-left: 1.25rem;
+}
+
+.tav-rules-callout ol {
+    margin: 0.5rem 0 0;
+    padding-left: 1.25rem;
+}
+
+.tav-stepp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 0.75rem;
+}
+
+.tav-stepp-card {
+    padding: 0.75rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #fff;
+}
+
+.tav-stepp-card-header {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.35rem;
+}
+
+.tav-stepp-def {
+    font-size: 12px;
+    margin: 0 0 0.5rem;
+}
+
+.tav-stepp-score-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.5rem;
+}
+
+.tav-score-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.2rem 0.45rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.tav-input-block {
+    width: 100%;
+    margin-bottom: 0.5rem;
+}
+
+.tav-findings-table input,
+.tav-findings-table select,
+.tav-findings-table textarea {
+    width: 100%;
+    font-size: 12px;
+}
+
+.tav-row-inherited {
+    background: #f8fafc;
+}
+
+.tav-label-block {
+    display: block;
+    margin-top: 0.75rem;
+}
+
+.tav-qa-checklist .tav-checkbox-row {
+    display: block;
+    margin: 0.35rem 0;
+    font-size: 13px;
+}
+
+.tav-bc-conflict-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.tav-bc-conflict-row textarea {
+    grid-column: 1 / -1;
+}

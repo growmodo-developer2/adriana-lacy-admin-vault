@@ -314,6 +314,35 @@ function tav_get_assigned_creator_ids_for_brief(int $brief_id, array $exclude_st
 }
 
 /**
+ * All BriefCandidate posts for a brief (including withdrawn).
+ *
+ * @return WP_Post[]
+ */
+function tav_get_brief_candidates_for_brief(int $brief_id): array
+{
+    if ($brief_id <= 0) {
+        return [];
+    }
+
+    $posts = get_posts([
+        'post_type'      => 'brief_candidate',
+        'post_status'    => 'publish',
+        'posts_per_page' => -1,
+        'orderby'        => 'title',
+        'order'          => 'ASC',
+        'meta_query'     => [
+            [
+                'key'     => 'brief',
+                'value'   => $brief_id,
+                'compare' => '=',
+            ],
+        ],
+    ]);
+
+    return is_array($posts) ? $posts : [];
+}
+
+/**
  * Stage of every BriefCandidate on a brief, keyed by creator ID.
  *
  * Includes withdrawn rows — the fulfillment UI needs to show that a de-selected

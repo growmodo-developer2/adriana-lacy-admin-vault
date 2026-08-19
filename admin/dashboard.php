@@ -54,6 +54,8 @@ function tav_dashboard_on_load(): void
     }
 
     tav_process_fulfillment_submission();
+    tav_process_assignment_actions();
+    tav_process_brief_workspace_submission();
 
     // Enqueue dashboard CSS.
     add_action('admin_enqueue_scripts', function () {
@@ -252,6 +254,80 @@ function tav_process_fulfillment_submission(): void
 
     $redirect_url = tav_get_dashboard_view_url('requests', ['notified' => '1', 'status' => 'ready_review']);
     wp_safe_redirect($redirect_url);
+    exit;
+}
+
+/**
+ * Handle researcher assignment accept/decline and admin offer POST (P1).
+ */
+function tav_process_assignment_actions(): void
+{
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        return;
+    }
+
+    $view = isset($_POST['view'])
+        ? sanitize_text_field(wp_unslash($_POST['view']))
+        : '';
+
+    // Admin: offer brief to researcher from requests view.
+    if ($view === 'requests' && isset($_POST['tav_offer_assignment'])) {
+        if (!isset($_POST['tav_offer_nonce']) || !wp_verify_nonce($_POST['tav_offer_nonce'], 'tav_offer_assignment')) {
+            return;
+        }
+        if (!current_user_can('edit_storytellers')) {
+            return;
+        }
+
+        $req_id = (int) ($_POST['request_id'] ?? 0);
+        $researcher_id = (int) ($_POST['researcher_id'] ?? 0);
+        $backup_id = (int) ($_POST['backup_researcher_id'] ?? 0);
+        $result = tav_offer_brief_to_researcher($req_id, $researcher_id, $backup_id);
+        $args = ['request_id' => $req_id];
+        if (is_wp_error($result)) {
+            $args['assignment_error'] = $result->get_error_code();
+        } else {
+            $args['assignment_offered'] = '1';
+        }
+        wp_safe_redirect(tav_get_dashboard_view_url('requests', $args));
+        exit;
+    }
+
+    if (!isset($_POST['tav_assignment_nonce']) || !wp_verify_nonce($_POST['tav_assignment_nonce'], 'tav_assignment_action')) {
+        return;
+    }
+
+    $action = sanitize_key($_POST['tav_assignment_action'] ?? '');
+    $req_id = (int) ($_POST['request_id'] ?? 0);
+    $user_id = get_current_user_id();
+
+    if ($req_id <= 0 || $user_id <= 0) {
+        return;
+    }
+
+    if ($action === 'accept') {
+        $result = tav_accept_brief_assignment($req_id, $user_id);
+    } elseif ($action === 'decline') {
+        $reason = isset($_POST['decline_reason']) ? sanitize_textarea_field(wp_unslash($_POST['decline_reason'])) : '';
+        $result = tav_decline_brief_assignment($req_id, $user_id, $reason);
+    } else {
+        return;
+    }
+
+    $redirect_view = $view !== '' ? $view : 'my-assignments';
+    $args = [];
+    if (is_wp_error($result)) {
+        $args['assignment_error'] = $result->get_error_code();
+    } else {
+        $args['assignment_saved'] = $action;
+    }
+
+    if ($action === 'accept') {
+        wp_safe_redirect(tav_get_dashboard_view_url('brief-workspace', ['request_id' => $req_id]));
+        exit;
+    }
+
+    wp_safe_redirect(tav_get_dashboard_view_url($redirect_view, $args));
     exit;
 }
 
@@ -1623,13 +1699,25 @@ function tav_render_dashboard(): void
 {
     // Determine view.
     $view = $_GET['view'] ?? 'dashboard';
+    if ($view === 'dashboard' && function_exists('tav_user_is_researcher') && tav_user_is_researcher() && !current_user_can('administrator')) {
+        $view = 'my-assignments';
+    }
     $current_page_slug = 'tav-dashboard';
 
     // Sidebar active state logic.
     $is_dashboard = 'dashboard' === $view;
+    $is_my_assignments = 'my-assignments' === $view || 'brief-workspace' === $view;
+    $is_brief_workspace = 'brief-workspace' === $view;
     $is_storytellers = 'storytellers' === $view;
     $is_clients = 'clients' === $view;
     $is_requests = 'requests' === $view;
+    $is_pipeline = 'pipeline' === $view;
+    $is_exceptions = 'exceptions' === $view;
+    $is_roster_health = 'roster-health' === $view;
+    $is_researchers = 'researchers' === $view;
+    $is_money = 'money' === $view;
+    $is_create_brief = 'create-brief' === $view;
+    $is_roles = 'roles' === $view;
     $is_add_teller = 'add-teller' === $view;
     $is_edit_teller = 'edit-teller' === $view;
     $is_fulfill = 'fulfill' === $view;
@@ -1639,6 +1727,10 @@ function tav_render_dashboard(): void
     $is_account_settings = 'account-settings' === $view;
     $is_notifications = 'notifications' === $view;
     $pending_requests_count = tav_get_active_requests_count();
+    $is_researcher_only = function_exists('tav_user_is_researcher')
+        && tav_user_is_researcher()
+        && !current_user_can('administrator')
+        && !in_array('vs_reviewer', (array) wp_get_current_user()->roles, true);
 
     ?>
     <div class="tav-dashboard-wrap<?php echo tav_is_frontend_portal_context() ? ' tav-front-portal' : ''; ?>">
@@ -1676,6 +1768,18 @@ function tav_render_dashboard(): void
                 </div>
 
                 <ul class="tav-sidebar-nav">
+                    <?php if ($is_researcher_only) : ?>
+                    <li>
+                        <a href="<?php echo esc_url(tav_get_dashboard_view_url('my-assignments')); ?>"
+                           class="<?php echo $is_my_assignments ? 'active' : ''; ?>" title="<?php esc_attr_e('My Assignments', 'the-admin-vault'); ?>">
+                            <svg class="tav-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M9 11l3 3L22 4"></path>
+                                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                            </svg>
+                            <span class="tav-nav-text"><?php esc_html_e('My Assignments', 'the-admin-vault'); ?></span>
+                        </a>
+                    </li>
+                    <?php else : ?>
                     <li>
                         <a href="<?php echo esc_url(tav_get_dashboard_view_url('dashboard')); ?>"
                            class="<?php echo $is_dashboard ? 'active' : ''; ?>" title="<?php esc_attr_e('Dashboard', 'the-admin-vault'); ?>">
@@ -1686,6 +1790,86 @@ function tav_render_dashboard(): void
                                 <rect x="3" y="16" width="7" height="5" rx="1"></rect>
                             </svg>
                             <span class="tav-nav-text"><?php esc_html_e('Dashboard', 'the-admin-vault'); ?></span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="<?php echo esc_url(tav_get_dashboard_view_url('my-assignments')); ?>"
+                           class="<?php echo $is_my_assignments ? 'active' : ''; ?>" title="<?php esc_attr_e('Researcher Assignments', 'the-admin-vault'); ?>">
+                            <svg class="tav-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="8.5" cy="7" r="4"></circle>
+                                <polyline points="17 11 19 13 23 9"></polyline>
+                            </svg>
+                            <span class="tav-nav-text"><?php esc_html_e('Assignments', 'the-admin-vault'); ?></span>
+                        </a>
+                    </li>
+                    <?php endif; ?>
+                    <?php if (!$is_researcher_only) : ?>
+                    <li class="tav-sidebar-section-label tav-sidebar-section-label--inline">
+                        <span><?php esc_html_e('OPERATIONS', 'the-admin-vault'); ?></span>
+                    </li>
+                    <li>
+                        <a href="<?php echo esc_url(tav_get_dashboard_view_url('pipeline')); ?>"
+                           class="<?php echo $is_pipeline ? 'active' : ''; ?>" title="<?php esc_attr_e('Pipeline Board', 'the-admin-vault'); ?>">
+                            <svg class="tav-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                                <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                            </svg>
+                            <span class="tav-nav-text"><?php esc_html_e('Pipeline', 'the-admin-vault'); ?></span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="<?php echo esc_url(tav_get_dashboard_view_url('exceptions')); ?>"
+                           class="<?php echo $is_exceptions ? 'active' : ''; ?>" title="<?php esc_attr_e('Exceptions', 'the-admin-vault'); ?>">
+                            <svg class="tav-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                                <line x1="12" y1="9" x2="12" y2="13"></line>
+                                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                            </svg>
+                            <span class="tav-nav-text"><?php esc_html_e('Exceptions', 'the-admin-vault'); ?></span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="<?php echo esc_url(tav_get_dashboard_view_url('money')); ?>"
+                           class="<?php echo $is_money ? 'active' : ''; ?>" title="<?php esc_attr_e('Money', 'the-admin-vault'); ?>">
+                            <svg class="tav-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="12" y1="1" x2="12" y2="23"></line>
+                                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                            </svg>
+                            <span class="tav-nav-text"><?php esc_html_e('Money', 'the-admin-vault'); ?></span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="<?php echo esc_url(tav_get_dashboard_view_url('roster-health')); ?>"
+                           class="<?php echo $is_roster_health ? 'active' : ''; ?>" title="<?php esc_attr_e('Roster Health', 'the-admin-vault'); ?>">
+                            <svg class="tav-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
+                            </svg>
+                            <span class="tav-nav-text"><?php esc_html_e('Roster Health', 'the-admin-vault'); ?></span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="<?php echo esc_url(tav_get_dashboard_view_url('researchers')); ?>"
+                           class="<?php echo $is_researchers ? 'active' : ''; ?>" title="<?php esc_attr_e('Researchers', 'the-admin-vault'); ?>">
+                            <svg class="tav-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="9" cy="7" r="4"></circle>
+                                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                            </svg>
+                            <span class="tav-nav-text"><?php esc_html_e('Researchers', 'the-admin-vault'); ?></span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="<?php echo esc_url(tav_get_dashboard_view_url('create-brief')); ?>"
+                           class="<?php echo $is_create_brief ? 'active' : ''; ?>" title="<?php esc_attr_e('Create Brief', 'the-admin-vault'); ?>">
+                            <svg class="tav-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="12" y1="5" x2="12" y2="19"></line>
+                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                            </svg>
+                            <span class="tav-nav-text"><?php esc_html_e('Create Brief', 'the-admin-vault'); ?></span>
                         </a>
                     </li>
                     <li>
@@ -1701,6 +1885,7 @@ function tav_render_dashboard(): void
                             <?php endif; ?>
                         </a>
                     </li>
+                    <?php endif; ?>
                     <li>
                         <a href="<?php echo esc_url(tav_get_dashboard_view_url('storytellers')); ?>"
                            class="<?php echo $is_storytellers || $is_add_teller || $is_edit_teller ? 'active' : ''; ?>" title="<?php esc_attr_e('Storytellers', 'the-admin-vault'); ?>">
@@ -1713,6 +1898,7 @@ function tav_render_dashboard(): void
                             <span class="tav-nav-text"><?php esc_html_e('Storytellers', 'the-admin-vault'); ?></span>
                         </a>
                     </li>
+                    <?php if (!$is_researcher_only) : ?>
                     <li>
                         <a href="<?php echo esc_url(tav_get_dashboard_view_url('clients')); ?>"
                            class="<?php echo $is_clients ? 'active' : ''; ?>" title="<?php esc_attr_e('Clients', 'the-admin-vault'); ?>">
@@ -1723,10 +1909,12 @@ function tav_render_dashboard(): void
                             <span class="tav-nav-text"><?php esc_html_e('Clients', 'the-admin-vault'); ?></span>
                         </a>
                     </li>
+                    <?php endif; ?>
                 </ul>
                 
                 <!-- Bottom Section -->
                 <div class="tav-sidebar-bottom-section">
+                    <?php if (!$is_researcher_only) : ?>
                     <ul class="tav-sidebar-nav tav-sidebar-nav-bottom">
                         <li>
                             <a href="<?php echo esc_url(tav_get_dashboard_view_url('notifications')); ?>"
@@ -1742,6 +1930,15 @@ function tav_render_dashboard(): void
                             </a>
                         </li>
                         <li>
+                            <a href="<?php echo esc_url(tav_get_dashboard_view_url('roles')); ?>"
+                               class="<?php echo $is_roles ? 'active' : ''; ?>" title="<?php esc_attr_e('Roles & Permissions', 'the-admin-vault'); ?>">
+                                <svg class="tav-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                </svg>
+                                <span class="tav-nav-text"><?php esc_html_e('Roles', 'the-admin-vault'); ?></span>
+                            </a>
+                        </li>
+                        <li>
                             <a href="<?php echo esc_url(tav_get_dashboard_view_url('settings')); ?>"
                                class="<?php echo $is_settings || $is_niches || $is_pricing ? 'active' : ''; ?>" title="<?php esc_attr_e('Settings', 'the-admin-vault'); ?>">
                                 <svg class="tav-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1752,6 +1949,7 @@ function tav_render_dashboard(): void
                             </a>
                         </li>
                     </ul>
+                    <?php endif; ?>
                     
                     <!-- User Profile Card -->
                     <?php
@@ -1779,12 +1977,30 @@ function tav_render_dashboard(): void
             <div class="tav-content">
 
                 <?php
-                if ($is_dashboard) {
+                if ($is_my_assignments && $is_brief_workspace) {
+                    require_once TAV_PLUGIN_DIR . 'admin/views/brief-workspace.php';
+                } elseif ($is_my_assignments) {
+                    require_once TAV_PLUGIN_DIR . 'admin/views/my-assignments.php';
+                } elseif ($is_dashboard) {
                     require_once TAV_PLUGIN_DIR . 'admin/views/dashboard.php';
                 } elseif ($is_storytellers || $is_add_teller || $is_edit_teller) {
                     require_once TAV_PLUGIN_DIR . 'admin/views/storytellers.php';
                 } elseif ($is_clients) {
                     require_once TAV_PLUGIN_DIR . 'admin/views/clients.php';
+                } elseif ($is_pipeline) {
+                    require_once TAV_PLUGIN_DIR . 'admin/views/pipeline.php';
+                } elseif ($is_exceptions) {
+                    require_once TAV_PLUGIN_DIR . 'admin/views/exceptions.php';
+                } elseif ($is_money) {
+                    require_once TAV_PLUGIN_DIR . 'admin/views/money.php';
+                } elseif ($is_roster_health) {
+                    require_once TAV_PLUGIN_DIR . 'admin/views/roster-health.php';
+                } elseif ($is_researchers) {
+                    require_once TAV_PLUGIN_DIR . 'admin/views/researchers.php';
+                } elseif ($is_create_brief) {
+                    require_once TAV_PLUGIN_DIR . 'admin/views/create-brief.php';
+                } elseif ($is_roles) {
+                    require_once TAV_PLUGIN_DIR . 'admin/views/roles-matrix.php';
                 } elseif ($is_requests) {
                     require_once TAV_PLUGIN_DIR . 'admin/views/requests.php';
                 } elseif ($is_fulfill) {
