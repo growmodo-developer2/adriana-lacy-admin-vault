@@ -11,7 +11,7 @@ if (
     $_SERVER['REQUEST_METHOD'] === 'POST'
     && isset($_POST['tav_pricing_nonce'])
     && wp_verify_nonce($_POST['tav_pricing_nonce'], 'tav_save_pricing')
-    && (current_user_can('edit_storytellers') || current_user_can('manage_options'))
+    && tav_user_can('vs_manage_billing')
     && function_exists('ccc_save_pricing_config')
 ) {
     ccc_save_pricing_config(wp_unslash($_POST['ccc_pricing'] ?? []));

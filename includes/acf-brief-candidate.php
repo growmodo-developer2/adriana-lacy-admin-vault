@@ -110,6 +110,7 @@ function tav_register_brief_candidate_acf_fields(): void
                 'layout'     => 'block',
                 'instructions' => __('Replaces global is_verified on creator.', 'the-admin-vault'),
                 'sub_fields' => [
+                    ['key' => 'field_bc_cb_clearance_type', 'label' => __('Clearance Type', 'the-admin-vault'), 'name' => 'clearance_type', 'type' => 'select', 'choices' => tav_get_clearance_type_choices(), 'allow_null' => 1, 'disabled' => 1, 'instructions' => __('System-derived (§5): refresh when this creator has a clearance still inside its validity window.', 'the-admin-vault')],
                     ['key' => 'field_bc_cb_findings', 'label' => __('Findings Narrative', 'the-admin-vault'), 'name' => 'findings_narrative', 'type' => 'wysiwyg', 'tabs' => 'visual', 'toolbar' => 'basic'],
                     ['key' => 'field_bc_cb_conflicts', 'label' => __('Conflicts', 'the-admin-vault'), 'name' => 'conflicts', 'type' => 'repeater', 'layout' => 'table', 'button_label' => __('Add Conflict', 'the-admin-vault'), 'sub_fields' => [
                         ['key' => 'field_bc_cb_conflict_type', 'label' => __('Type', 'the-admin-vault'), 'name' => 'conflict_type', 'type' => 'text'],

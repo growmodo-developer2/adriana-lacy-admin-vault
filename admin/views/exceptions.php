@@ -1,61 +1,41 @@
 <?php
 /**
- * Exceptions panel — Build Spec §8 (UI shell).
+ * Exceptions panel — Build Spec §8.
  *
  * @package TheAdminVault
  */
 
 defined('ABSPATH') || exit;
 
-if (!current_user_can('edit_storytellers') && !(function_exists('tav_user_is_reviewer') && tav_user_is_reviewer())) {
+if (!tav_user_can('vs_view_all_briefs')) {
     echo '<div class="tav-notice tav-notice-error"><p>' . esc_html__('You do not have permission to view exceptions.', 'the-admin-vault') . '</p></div>';
     return;
 }
 
-$sections = [
-    'overdue_stages' => [
-        'title' => __('Past stage deadline', 'the-admin-vault'),
-        'desc'  => __('Briefs past internal SLA for current stage.', 'the-admin-vault'),
-        'rows'  => [
-            ['brief' => 'Field Nine — Q3 Campaign', 'client' => 'Field Nine', 'status' => 'clearance', 'due' => '2026-08-12', 'days' => '6'],
-            ['brief' => 'Acme Wellness Launch', 'client' => 'Acme Corp', 'status' => 'screening', 'due' => '2026-08-14', 'days' => '4'],
-        ],
-    ],
-    'stale_client' => [
-        'title' => __('Awaiting client response', 'the-admin-vault'),
-        'desc'  => __('Client ranking window exceeded threshold.', 'the-admin-vault'),
-        'rows'  => [
-            ['brief' => 'Northwind Policy Brief', 'client' => 'Northwind', 'status' => 'awaiting_client_ranking', 'since' => '2026-08-05', 'days' => '13'],
-        ],
-    ],
-    'payments' => [
-        'title' => __('Outstanding payments', 'the-admin-vault'),
-        'desc'  => __('Awaiting payment beyond terms with ageing.', 'the-admin-vault'),
-        'rows'  => [
-            ['brief' => 'Globex Annual Report', 'client' => 'Globex', 'amount' => '$4,200', 'age' => '18 days', 'terms' => 'Net 30'],
-        ],
-    ],
-    'expiring_clearances' => [
-        'title' => __('Clearances expiring (30 days)', 'the-admin-vault'),
-        'desc'  => __('Valid-until date within next 30 days.', 'the-admin-vault'),
-        'rows'  => [
-            ['creator' => 'Dr. Jane Example', 'brief' => 'Prior — Acme Q1', 'valid_until' => '2026-09-10', 'reviewer' => 'A. Reviewer'],
-        ],
-    ],
-    'stuck_outreach' => [
-        'title' => __('Stuck outreach', 'the-admin-vault'),
-        'desc'  => __('No creator response past follow-up window.', 'the-admin-vault'),
-        'rows'  => [
-            ['brief' => 'Contoso Launch', 'creator' => '@example_creator', 'last_contact' => '2026-07-28', 'channel' => 'DM'],
-        ],
-    ],
-    'qa_returns' => [
-        'title' => __('Repeat QA returns', 'the-admin-vault'),
-        'desc'  => __('Same brief returned more than once.', 'the-admin-vault'),
-        'rows'  => [
-            ['brief' => 'Fabrikam Health', 'researcher' => 'R. Researcher', 'returns' => '2', 'last' => '2026-08-16'],
-        ],
-    ],
+$sections = function_exists('tav_get_exceptions_panel_sections') ? tav_get_exceptions_panel_sections() : [];
+$attention = 0;
+foreach ($sections as $section) {
+    $attention += count($section['rows'] ?? []);
+}
+
+$col_labels = [
+    'brief'        => __('Brief', 'the-admin-vault'),
+    'client'       => __('Client', 'the-admin-vault'),
+    'status'       => __('Status', 'the-admin-vault'),
+    'due'          => __('Due', 'the-admin-vault'),
+    'days'         => __('In stage', 'the-admin-vault'),
+    'amount'       => __('Amount', 'the-admin-vault'),
+    'age'          => __('Age', 'the-admin-vault'),
+    'terms'        => __('Terms', 'the-admin-vault'),
+    'since'        => __('Since', 'the-admin-vault'),
+    'creator'      => __('Creator', 'the-admin-vault'),
+    'researcher'   => __('Researcher', 'the-admin-vault'),
+    'returns'      => __('Returns', 'the-admin-vault'),
+    'last'         => __('Last return', 'the-admin-vault'),
+    'valid_until'  => __('Valid until', 'the-admin-vault'),
+    'last_contact' => __('Last contact', 'the-admin-vault'),
+    'channel'      => __('Channel', 'the-admin-vault'),
+    'reviewer'     => __('Reviewer', 'the-admin-vault'),
 ];
 ?>
 
@@ -64,43 +44,94 @@ $sections = [
         <h1 class="tav-page-title"><?php esc_html_e('Exceptions', 'the-admin-vault'); ?></h1>
         <p class="tav-page-subtitle"><?php esc_html_e('Operational issues surfaced automatically — no manual hunting.', 'the-admin-vault'); ?></p>
     </div>
+    <?php if ($attention > 0) : ?>
+        <span class="tav-exceptions-attention"><?php printf(esc_html__('%d items need a decision', 'the-admin-vault'), $attention); ?></span>
+    <?php else : ?>
+        <span class="tav-exceptions-attention tav-exceptions-attention--clear"><?php esc_html_e('All queues clear', 'the-admin-vault'); ?></span>
+    <?php endif; ?>
 </div>
 
-<?php tav_render_ui_shell_notice('§8 Exceptions panel'); ?>
-
 <div class="tav-exceptions-grid">
-    <?php foreach ($sections as $key => $section) : ?>
-        <section class="tav-card tav-exceptions-section" id="tav-exception-<?php echo esc_attr($key); ?>">
+    <?php foreach ($sections as $key => $section) :
+        $rows  = $section['rows'] ?? [];
+        $count = count($rows);
+        $empty = $count === 0;
+        ?>
+        <section class="tav-card tav-exceptions-section<?php echo $empty ? ' is-empty' : ''; ?>" id="tav-exception-<?php echo esc_attr($key); ?>">
             <div class="tav-card-header">
                 <h2 class="tav-card-title"><?php echo esc_html($section['title']); ?></h2>
-                <span class="tav-nav-badge"><?php echo esc_html((string) count($section['rows'])); ?></span>
+                <span class="tav-card-count<?php echo $empty ? ' is-zero' : ''; ?>"><?php echo esc_html((string) $count); ?></span>
             </div>
-            <p class="tav-text-muted tav-card-desc"><?php echo esc_html($section['desc']); ?></p>
-            <?php if (empty($section['rows'])) : ?>
-                <p class="tav-empty-inline"><?php esc_html_e('None', 'the-admin-vault'); ?></p>
-            <?php else : ?>
-                <div class="tav-table-wrap">
-                    <table class="tav-table tav-table-compact">
-                        <thead>
-                            <tr>
-                                <?php foreach (array_keys($section['rows'][0]) as $col) : ?>
-                                    <th><?php echo esc_html(ucwords(str_replace('_', ' ', $col))); ?></th>
-                                <?php endforeach; ?>
-                                <th><?php esc_html_e('Action', 'the-admin-vault'); ?></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($section['rows'] as $row) : ?>
-                                <tr>
-                                    <?php foreach ($row as $val) : ?>
-                                        <td><?php echo esc_html($val); ?></td>
-                                    <?php endforeach; ?>
-                                    <td><button type="button" class="tav-btn tav-btn-secondary tav-btn-sm" disabled><?php esc_html_e('Open', 'the-admin-vault'); ?></button></td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
+            <?php if ($empty) : ?>
+                <div class="tav-exceptions-empty">
+                    <p class="tav-exceptions-empty-label"><?php echo esc_html($section['empty_note'] ?? __('All clear', 'the-admin-vault')); ?></p>
+                    <p class="tav-exceptions-empty-desc"><?php echo esc_html($section['desc']); ?></p>
                 </div>
+            <?php else : ?>
+                <p class="tav-text-muted tav-card-desc"><?php echo esc_html($section['desc']); ?></p>
+                <?php
+                $display_cols = array_values(array_filter(
+                    array_keys($rows[0]),
+                    static fn(string $col): bool => !str_starts_with($col, '_')
+                ));
+                $title_col = in_array('brief', $display_cols, true) ? 'brief' : ($display_cols[0] ?? '');
+                ?>
+                <ul class="tav-ex-list">
+                    <?php foreach ($rows as $row) :
+                        $url    = (string) ($row['_url'] ?? '');
+                        $action = (string) ($row['_action'] ?? __('Workspace', 'the-admin-vault'));
+                        $title  = (string) ($row[$title_col] ?? '');
+                        $short  = function_exists('tav_ops_truncate') ? tav_ops_truncate($title, 90) : $title;
+                        ?>
+                        <li class="tav-ex-row">
+                            <div class="tav-ex-row-main">
+                                <p class="tav-ex-row-title" title="<?php echo esc_attr($title); ?>"><?php echo esc_html($short); ?></p>
+                                <div class="tav-ex-row-meta">
+                                    <?php foreach ($display_cols as $col) :
+                                        if ($col === $title_col) {
+                                            continue;
+                                        }
+                                        $raw = (string) ($row[$col] ?? '');
+                                        if ($raw === '') {
+                                            continue;
+                                        }
+                                        $label = $col_labels[$col] ?? ucwords(str_replace('_', ' ', $col));
+                                        if ($col === 'status') {
+                                            $display = function_exists('ccc_get_brief_status_display')
+                                                ? ccc_get_brief_status_display($raw)
+                                                : ['label' => ucwords(str_replace('_', ' ', $raw))];
+                                            $class = function_exists('tav_ops_status_badge_class')
+                                                ? tav_ops_status_badge_class($raw)
+                                                : 'tav-status-pending';
+                                            ?>
+                                            <span class="tav-ex-chip">
+                                                <span class="tav-status-badge <?php echo esc_attr($class); ?>">
+                                                    <span class="tav-status-dot"></span>
+                                                    <?php echo esc_html((string) $display['label']); ?>
+                                                </span>
+                                            </span>
+                                            <?php
+                                            continue;
+                                        }
+                                        $value = function_exists('tav_ops_truncate') ? tav_ops_truncate($raw, 42) : $raw;
+                                        ?>
+                                        <span class="tav-ex-chip" title="<?php echo esc_attr($raw); ?>">
+                                            <span class="tav-ex-chip-label"><?php echo esc_html($label); ?></span>
+                                            <span class="tav-ex-chip-value"><?php echo esc_html($value); ?></span>
+                                        </span>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                            <div class="tav-ex-row-action">
+                                <?php if ($url !== '') : ?>
+                                    <a href="<?php echo esc_url($url); ?>" class="tav-btn tav-btn-secondary tav-btn-sm"><?php echo esc_html($action); ?></a>
+                                <?php else : ?>
+                                    <span class="tav-text-muted">—</span>
+                                <?php endif; ?>
+                            </div>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
             <?php endif; ?>
         </section>
     <?php endforeach; ?>

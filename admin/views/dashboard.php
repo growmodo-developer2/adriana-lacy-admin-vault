@@ -4,10 +4,10 @@ defined('ABSPATH') || exit;
 $current_user    = wp_get_current_user();
 $display_name    = $current_user->display_name ?: $current_user->user_login;
 $total           = tav_get_total_storytellers();
-$verified_count  = tav_get_verified_count();
-$satisfaction      = tav_get_satisfaction_rate();
+$ops             = function_exists('tav_get_clearance_ops_stats') ? tav_get_clearance_ops_stats() : [
+    'active' => 0, 'overdue' => 0, 'awaiting_ranking' => 0, 'expiring' => 0, 'roster' => $total,
+];
 $revenue         = tav_get_revenue();
-$active_requests = tav_get_active_requests_count();
 $recent_st       = tav_get_recent_storytellers(5);
 $activity_feed   = tav_get_activity_feed(12);
 $chart_data      = tav_get_revenue_chart_data('30days');
@@ -15,58 +15,46 @@ $pending_fulfillment = tav_get_pending_fulfillment_requests(5);
 
 $requests_url = tav_get_dashboard_view_url('requests');
 $storytellers_url = tav_get_dashboard_view_url('storytellers');
+$pipeline_url = tav_get_dashboard_view_url('pipeline');
+$exceptions_url = tav_get_dashboard_view_url('exceptions');
 ?>
 
 <div class="tav-dash-topbar">
     <div class="tav-page-header">
         <h1 class="tav-page-title"><?php echo esc_html(sprintf(__('Welcome, %s', 'the-admin-vault'), $display_name)); ?></h1>
-        <p class="tav-page-subtitle"><?php esc_html_e('Your current sales summary and activity.', 'the-admin-vault'); ?></p>
+        <p class="tav-page-subtitle"><?php esc_html_e('Clearance operations — briefs in flight, overdue stages, and records nearing expiry.', 'the-admin-vault'); ?></p>
     </div>
 </div>
 
 <div class="tav-dashboard-layout">
     <div class="tav-dashboard-main">
         <div class="tav-stats-grid tav-stats-grid--compact">
-            <div class="tav-stat-card">
+            <a class="tav-stat-card" href="<?php echo esc_url($pipeline_url); ?>">
                 <div class="tav-stat-top">
                     <div class="tav-stat-icon requests"><span class="dashicons dashicons-clipboard"></span></div>
-                    <span class="tav-stat-badge positive"><?php esc_html_e('Active', 'the-admin-vault'); ?></span>
+                    <span class="tav-stat-badge positive"><?php esc_html_e('In flight', 'the-admin-vault'); ?></span>
                 </div>
-                <div class="tav-stat-value"><?php echo esc_html($active_requests); ?></div>
-                <div class="tav-stat-label"><?php esc_html_e('Active Requests', 'the-admin-vault'); ?></div>
-            </div>
+                <div class="tav-stat-value"><?php echo esc_html((string) $ops['active']); ?></div>
+                <div class="tav-stat-label"><?php esc_html_e('Active briefs', 'the-admin-vault'); ?></div>
+            </a>
 
-            <div class="tav-stat-card">
+            <a class="tav-stat-card" href="<?php echo esc_url($exceptions_url); ?>">
                 <div class="tav-stat-top">
-                    <div class="tav-stat-icon verified"><span class="dashicons dashicons-groups"></span></div>
-                    <span class="tav-stat-badge positive"><?php echo esc_html($verified_count); ?> <?php esc_html_e('verified', 'the-admin-vault'); ?></span>
+                    <div class="tav-stat-icon verified"><span class="dashicons dashicons-warning"></span></div>
+                    <span class="tav-stat-badge <?php echo $ops['overdue'] > 0 ? 'negative' : 'neutral'; ?>"><?php esc_html_e('SLA', 'the-admin-vault'); ?></span>
                 </div>
-                <div class="tav-stat-value"><?php echo esc_html(number_format($total)); ?></div>
-                <div class="tav-stat-label"><?php esc_html_e('Vetted Storytellers', 'the-admin-vault'); ?></div>
-            </div>
+                <div class="tav-stat-value"><?php echo esc_html((string) $ops['overdue']); ?></div>
+                <div class="tav-stat-label"><?php esc_html_e('Overdue stages', 'the-admin-vault'); ?></div>
+            </a>
 
-            <div class="tav-stat-card">
+            <a class="tav-stat-card" href="<?php echo esc_url($exceptions_url); ?>#tav-exception-stale_client">
                 <div class="tav-stat-top">
-                    <div class="tav-stat-icon satisfaction"><span class="dashicons dashicons-star-filled"></span></div>
-                    <span class="tav-stat-badge <?php echo $satisfaction['feedback_count'] > 0 ? 'positive' : 'neutral'; ?>">
-                        <?php echo esc_html($satisfaction['finished_display']); ?>
-                    </span>
+                    <div class="tav-stat-icon satisfaction"><span class="dashicons dashicons-yes-alt"></span></div>
+                    <span class="tav-stat-badge neutral"><?php echo esc_html((string) $ops['expiring']); ?> <?php esc_html_e('expiring', 'the-admin-vault'); ?></span>
                 </div>
-                <div class="tav-stat-value"><?php echo esc_html($satisfaction['score_display']); ?></div>
-                <div class="tav-stat-label"><?php esc_html_e('Satisfaction Rate', 'the-admin-vault'); ?></div>
-                <?php if ($satisfaction['feedback_count'] > 0): ?>
-                    <div class="tav-stat-sublabel">
-                        <?php
-                        echo esc_html(sprintf(
-                            /* translators: 1: interested count, 2: total review count */
-                            __('%1$d of %2$d storyteller reviews marked interested', 'the-admin-vault'),
-                            $satisfaction['interested_count'],
-                            $satisfaction['feedback_count']
-                        ));
-                        ?>
-                    </div>
-                <?php endif; ?>
-            </div>
+                <div class="tav-stat-value"><?php echo esc_html((string) $ops['awaiting_ranking']); ?></div>
+                <div class="tav-stat-label"><?php esc_html_e('Waiting on ranking', 'the-admin-vault'); ?></div>
+            </a>
         </div>
 
         <div class="tav-panel tav-revenue-chart-panel">
@@ -97,8 +85,8 @@ $storytellers_url = tav_get_dashboard_view_url('storytellers');
         <div class="tav-panel tav-fulfillment-center ">
             <div class="tav-fulfillment-header">
                 <div class="tav-fulfillment-heading">
-                    <h3><?php esc_html_e('Request Fulfillment Center', 'the-admin-vault'); ?></h3>
-                    <p class="tav-fulfillment-subtitle"><?php esc_html_e('Quickly access and start matchmaking for time-sensitive client requests.', 'the-admin-vault'); ?></p>
+                    <h3><?php esc_html_e('Briefs waiting on the team', 'the-admin-vault'); ?></h3>
+                    <p class="tav-fulfillment-subtitle"><?php esc_html_e('Paid and assigned work that still needs a researcher or a workspace.', 'the-admin-vault'); ?></p>
                 </div>
                 <a href="<?php echo esc_url($requests_url); ?>" class="tav-panel-link"><?php esc_html_e('View all', 'the-admin-vault'); ?></a>
             </div>
@@ -176,7 +164,7 @@ $storytellers_url = tav_get_dashboard_view_url('storytellers');
 
         <div class="tav-panel tav-storytellers-panel">
             <div class="tav-panel-header">
-                <h2 class="tav-panel-title"><?php esc_html_e('Recently Added Storytellers', 'the-admin-vault'); ?></h2>
+                <h2 class="tav-panel-title"><?php esc_html_e('Recently added creators', 'the-admin-vault'); ?></h2>
             </div>
             <?php if (!empty($recent_st)): ?>
                 <ul class="tav-panel-list tav-panel-list--compact">
@@ -213,7 +201,7 @@ $storytellers_url = tav_get_dashboard_view_url('storytellers');
                 <div class="tav-empty"><?php esc_html_e('No storytellers yet.', 'the-admin-vault'); ?></div>
             <?php endif; ?>
             <div class="tav-panel-footer">
-                <a href="<?php echo esc_url($storytellers_url); ?>"><?php esc_html_e('View All Storytellers', 'the-admin-vault'); ?></a>
+                <a href="<?php echo esc_url($storytellers_url); ?>"><?php esc_html_e('Open roster', 'the-admin-vault'); ?></a>
             </div>
         </div>
     </aside>

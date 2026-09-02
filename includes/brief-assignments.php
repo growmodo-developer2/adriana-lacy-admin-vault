@@ -287,6 +287,42 @@ function tav_set_researcher_capacity(int $user_id, int $capacity): void
 }
 
 /**
+ * Date a researcher has declared themselves unavailable until (§8), or ''.
+ */
+function tav_get_researcher_unavailable_until(int $user_id): string
+{
+    return (string) get_user_meta($user_id, 'vs_researcher_unavailable_until', true);
+}
+
+/**
+ * Store the unavailable-until declaration. An empty or past date clears it.
+ */
+function tav_set_researcher_unavailable_until(int $user_id, string $date): void
+{
+    $date = trim($date);
+
+    if ($date === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || $date < current_time('Y-m-d')) {
+        delete_user_meta($user_id, 'vs_researcher_unavailable_until');
+        return;
+    }
+
+    update_user_meta($user_id, 'vs_researcher_unavailable_until', $date);
+}
+
+/**
+ * Whether a researcher is currently declared unavailable.
+ *
+ * §8 makes capacity a rolling declaration — "2 briefs this week" or
+ * "unavailable until the 12th" — so assignment has to respect both halves.
+ */
+function tav_researcher_is_unavailable(int $user_id): bool
+{
+    $until = tav_get_researcher_unavailable_until($user_id);
+
+    return $until !== '' && $until >= current_time('Y-m-d');
+}
+
+/**
  * Whether the current user may open the brief workspace for a request.
  */
 function tav_user_can_access_brief_workspace(int $request_id, ?WP_User $user = null): bool
@@ -307,7 +343,7 @@ function tav_user_can_access_brief_workspace(int $request_id, ?WP_User $user = n
             && ($assignment['assignment_status'] ?? '') === 'accepted';
     }
 
-    return user_can($user, 'edit_storytellers');
+    return user_can($user, 'vs_view_all_briefs');
 }
 
 /**
@@ -332,6 +368,19 @@ function tav_get_researcher_user_choices(): array
         if (in_array('vs_researcher', (array) $user->roles, true)) {
             $cap = tav_get_researcher_capacity((int) $user->ID);
             $label .= sprintf(' (%s: %d)', __('capacity', 'the-admin-vault'), $cap);
+
+            // Surfaced rather than filtered out — an admin may still need to
+            // assign someone who is away, but should not do it unknowingly.
+            if (tav_researcher_is_unavailable((int) $user->ID)) {
+                $label .= sprintf(
+                    ' — %s',
+                    sprintf(
+                        /* translators: %s: date the researcher is unavailable until */
+                        __('unavailable until %s', 'the-admin-vault'),
+                        tav_get_researcher_unavailable_until((int) $user->ID)
+                    )
+                );
+            }
         }
         $choices[(int) $user->ID] = $label;
     }
@@ -344,7 +393,7 @@ function tav_get_researcher_user_choices(): array
  */
 function tav_brief_can_offer_researcher(int $request_id): bool
 {
-    if ($request_id <= 0 || !current_user_can('edit_storytellers')) {
+    if ($request_id <= 0 || !tav_user_can('vs_assign_researchers')) {
         return false;
     }
 

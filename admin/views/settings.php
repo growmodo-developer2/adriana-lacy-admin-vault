@@ -14,7 +14,7 @@ if (
     $_SERVER['REQUEST_METHOD'] === 'POST'
     && isset($_POST['tav_settings_nonce'])
     && wp_verify_nonce($_POST['tav_settings_nonce'], 'tav_save_settings')
-    && (current_user_can('edit_storytellers') || current_user_can('manage_options'))
+    && tav_user_can('vs_manage_billing')
 ) {
     $options = [
         'tav_email_fulfill_subject',
@@ -45,11 +45,11 @@ if (
 /* ── Defaults (Figma copy) ────────────────────────────────────── */
 $defaults = [
     'received_subject' => "We've received your Storyteller Search Request: ID: {{request_id}}",
-    'received_body'    => "Hi {{client_name}},\n\nThank you for trusting VerifiedStorytellers.com with your mission.\n\nThis email confirms that we have received your request (ID: {{request_id}}). Our curation team is now actively vetting profiles to find the 5-8 best storytellers that align perfectly with your mission and brief.\n\nYou will receive a notification email within 72 hours with the curated list.\n\nIn the meantime, feel free to review your brief on the platform: {{platform_url}}/requests/{{request_id}}\n\nBest regards,\nThe Verified Storytellers Team",
-    'fulfill_subject'  => 'Your Curated Storytellers are Ready to View!',
-    'fulfill_body'     => "Hi {{client_name}},\n\nGreat news! The Verified Storytellers curation team has completed the matchmaking for your request ID: {{request_id}}.\n\nThe 8 hand-picked, vetted profiles are now available for your review on the platform. These storytellers have been selected based on their proven experience in relevant content that matches your specific needs.\n\nReady to see your matches? Click here: {{platform_url}}/matches/{{request_id}}\n\nWe look forward to connecting you!\nThe Verified Storytellers Team",
-    'payment_subject'  => 'Your Payment Receipt from VerifiedStorytellers.com (Amount: {{total_amount}})',
-    'payment_body'     => "Hi {{client_name}},\n\nThank you for your payment! We have successfully processed the upfront fee for your matchmaking request (ID: {{request_id}}).\n\nTransaction Summary:\nAmount Paid: {{total_amount}}\nPayment Method: Stripe\n\nThe full details and invoice are available in your account dashboard: {{platform_url}}/billing\n\nWe'll be in touch soon with your curated storyteller profiles.\n\nBest,\nThe Verified Storytellers Team",
+    'received_body'    => "Hi {{client_name}},\n\nThank you for trusting Verified Storytellers with this brief.\n\nWe have received request {{request_id}}. Screening and clearance will run against the criteria you set. You will be asked to rank a screened shortlist before we produce the dated clearance record.\n\nCold-start elapsed time is typically about four weeks, including your ranking window and creator response time.\n\nReview the brief: {{platform_url}}/requests/{{request_id}}\n\nBest regards,\nThe Verified Storytellers Team",
+    'fulfill_subject'  => 'Your screened shortlist is ready to rank',
+    'fulfill_body'     => "Hi {{client_name}},\n\nThe screened shortlist for request {{request_id}} is ready. Rank the candidates in priority order — we then run clearance down that list until enough creators clear.\n\nThis is a clearance record in progress, not a talent list.\n\nOpen ranking: {{platform_url}}/rank-candidates/?request_id={{request_id}}\n\nThe Verified Storytellers Team",
+    'payment_subject'  => 'Payment received for brief {{request_id}} ({{total_amount}})',
+    'payment_body'     => "Hi {{client_name}},\n\nThank you. Payment for brief {{request_id}} ({{total_amount}}) has been received.\n\nAssignment and screening can now begin. You will hear from us when the screened shortlist is ready to rank.\n\nBilling history: {{platform_url}}/billing\n\nThe Verified Storytellers Team",
     'reset_subject'    => 'Your Password Reset Request for VerifiedStorytellers.com',
     'reset_body'       => "Hello,\n\nWe received a request to reset the password for your VerifiedStorytellers.com account.\n\nPlease click the link below to set a new password: {{reset_link}}\n\nIf you did not request a password reset, you can safely ignore this email.\n\nThis link will expire in 60 minutes.\n\nRegards,\nVerifiedStorytellers.com Security Team",
     'intro_subject'    => 'Introduction Request: {{project_name}}',

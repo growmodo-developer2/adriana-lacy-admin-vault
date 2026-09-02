@@ -3,7 +3,7 @@
  * Plugin Name:  The Admin Vault
  * Plugin URI:   https://github.com/oyic/the-admin-vault
  * Description:  A private, admin-only vault for managing Storyteller profiles — social handles, verified metrics, private contact info, and authenticity scores. Built on ACF Pro.
- * Version:      1.8.0
+ * Version:      1.14.1
  * Author:       OYIC
  * Author URI:   https://oyic.com
  * License:      GPL-2.0-or-later
@@ -16,7 +16,7 @@ defined('ABSPATH') || exit;
 /*--------------------------------------------------------------
  * Constants
  *------------------------------------------------------------*/
-define('TAV_VERSION', '1.8.0');
+define('TAV_VERSION', '1.14.1');
 define('TAV_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('TAV_PLUGIN_URL', plugin_dir_url(__FILE__));
 
@@ -26,7 +26,9 @@ define('TAV_PLUGIN_URL', plugin_dir_url(__FILE__));
 require_once TAV_PLUGIN_DIR . 'includes/geo-data.php';
 require_once TAV_PLUGIN_DIR . 'includes/cpt-brief-candidate.php';
 require_once TAV_PLUGIN_DIR . 'includes/roles.php';
+require_once TAV_PLUGIN_DIR . 'includes/view-access.php';
 require_once TAV_PLUGIN_DIR . 'includes/brief-candidate-helpers.php';
+require_once TAV_PLUGIN_DIR . 'includes/clearance-type.php';
 require_once TAV_PLUGIN_DIR . 'includes/acf-brief-candidate.php';
 require_once TAV_PLUGIN_DIR . 'includes/platform-handles.php';
 require_once TAV_PLUGIN_DIR . 'includes/acf-storyteller-p0.php';
@@ -34,7 +36,18 @@ require_once TAV_PLUGIN_DIR . 'includes/migrate-p0.php';
 require_once TAV_PLUGIN_DIR . 'includes/brief-assignments.php';
 require_once TAV_PLUGIN_DIR . 'includes/acf-brief-assignment.php';
 require_once TAV_PLUGIN_DIR . 'includes/brief-workspace-helpers.php';
+require_once TAV_PLUGIN_DIR . 'includes/brief-client-handoff.php';
+require_once TAV_PLUGIN_DIR . 'includes/brief-backend-create.php';
 require_once TAV_PLUGIN_DIR . 'includes/ui-shell-helpers.php';
+require_once TAV_PLUGIN_DIR . 'includes/ops-panels.php';
+require_once TAV_PLUGIN_DIR . 'includes/findings-stepp.php';
+require_once TAV_PLUGIN_DIR . 'includes/roster-export.php';
+require_once TAV_PLUGIN_DIR . 'includes/qa-checklist.php';
+require_once TAV_PLUGIN_DIR . 'includes/outreach-attempts.php';
+require_once TAV_PLUGIN_DIR . 'includes/clearance-expiry.php';
+require_once TAV_PLUGIN_DIR . 'includes/roster-merge.php';
+require_once TAV_PLUGIN_DIR . 'includes/creator-signup.php';
+require_once TAV_PLUGIN_DIR . 'includes/researcher-metrics.php';
 
 /*--------------------------------------------------------------
  * Load Admin Dashboard
@@ -1276,7 +1289,7 @@ function tav_handle_storyteller_form_submission(): void
         update_field('record_status', sanitize_text_field($_POST['record_status'] ?? 'candidate'), $post_id);
         update_field('contact_email', sanitize_email($_POST['contact_email'] ?? ''), $post_id);
         update_field('takes_sponsored_work', isset($_POST['takes_sponsored_work']) ? 1 : 0, $post_id);
-        update_field('engaged_with', sanitize_textarea_field($_POST['engaged_with'] ?? ''), $post_id);
+        update_field('engaged_with', array_values(array_filter(array_map('intval', (array) ($_POST['engaged_with'] ?? [])))), $post_id);
 
         if (!get_field('added_by', $post_id)) {
             update_field('added_by', get_current_user_id(), $post_id);

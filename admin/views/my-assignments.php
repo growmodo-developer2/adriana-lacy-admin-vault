@@ -14,9 +14,12 @@ $capacity = tav_get_researcher_capacity($user_id);
 if (isset($_POST['tav_capacity_nonce']) && wp_verify_nonce($_POST['tav_capacity_nonce'], 'tav_save_capacity')) {
     $new_cap = isset($_POST['vs_researcher_capacity']) ? (int) $_POST['vs_researcher_capacity'] : 2;
     tav_set_researcher_capacity($user_id, $new_cap);
+    tav_set_researcher_unavailable_until($user_id, (string) ($_POST['vs_researcher_unavailable_until'] ?? ''));
     $capacity = tav_get_researcher_capacity($user_id);
     $capacity_saved = true;
 }
+
+$unavailable_until = tav_get_researcher_unavailable_until($user_id);
 
 $assignments = tav_get_researcher_assignment_requests($user_id, $filter);
 $status_defs = function_exists('tav_get_assignment_status_choices') ? tav_get_assignment_status_choices() : [];
@@ -41,9 +44,18 @@ $status_defs = function_exists('tav_get_assignment_status_choices') ? tav_get_as
         <label for="vs_researcher_capacity"><?php esc_html_e('Concurrent briefs I can take', 'the-admin-vault'); ?></label>
         <input type="number" id="vs_researcher_capacity" name="vs_researcher_capacity" min="1" max="10" value="<?php echo esc_attr((string) $capacity); ?>">
         <label for="vs_researcher_unavailable_until" class="tav-label-block"><?php esc_html_e('Unavailable until (optional)', 'the-admin-vault'); ?></label>
-        <input type="date" id="vs_researcher_unavailable_until" name="vs_researcher_unavailable_until" value="<?php echo esc_attr((string) get_user_meta($user_id, 'vs_researcher_unavailable_until', true)); ?>" title="<?php esc_attr_e('§8 — UI preview; not saved yet', 'the-admin-vault'); ?>">
+        <input type="date" id="vs_researcher_unavailable_until" name="vs_researcher_unavailable_until" value="<?php echo esc_attr($unavailable_until); ?>">
         <button type="submit" class="tav-btn tav-btn-secondary"><?php esc_html_e('Save', 'the-admin-vault'); ?></button>
     </form>
+    <?php if (tav_researcher_is_unavailable($user_id)) : ?>
+        <p class="tav-text-muted">
+            <?php printf(
+                /* translators: %s: date */
+                esc_html__('You are shown as unavailable until %s. Clear the date to take assignments again.', 'the-admin-vault'),
+                esc_html($unavailable_until)
+            ); ?>
+        </p>
+    <?php endif; ?>
 </div>
 
 <div class="tav-filter-tabs" style="margin-bottom: 1rem;">

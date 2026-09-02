@@ -20,6 +20,11 @@ if (!tav_user_can_access_brief_workspace($request_id)) {
 }
 
 $can_edit       = tav_user_can_edit_brief_workspace($request_id);
+$can_amend      = function_exists('tav_user_can_deliver_brief_clearance')
+    && tav_user_can_deliver_brief_clearance($request_id)
+    && function_exists('tav_brief_is_immutable')
+    && tav_brief_is_immutable($request_id);
+$can_edit_clearance = $can_edit || $can_amend;
 $can_review     = function_exists('tav_user_can_review_brief_qa') && tav_user_can_review_brief_qa($request_id);
 $assignment     = tav_get_brief_assignment($request_id);
 $brief_status   = function_exists('ccc_get_request_status') ? ccc_get_request_status($request_id) : '';
@@ -39,16 +44,34 @@ $workspace_errors = [
     'immutable'      => __('This brief has been delivered and cannot be edited.', 'the-admin-vault'),
     'forbidden'      => __('You do not have permission for this action.', 'the-admin-vault'),
     'invalid'        => __('Could not save — invalid request.', 'the-admin-vault'),
+    'pool_too_small' => __('Not enough screened candidates to release for ranking.', 'the-admin-vault'),
+    'authenticity_required' => __('Audience authenticity result and date are required before marking screened.', 'the-admin-vault'),
+    'authenticity_stale' => __('Cannot mark as screened until the audience authenticity check is within 90 days.', 'the-admin-vault'),
+    'finding_evidence'   => __('Every finding needs an evidence URL.', 'the-admin-vault'),
+    'handoff_state'  => __('This brief is not in a state for that handoff.', 'the-admin-vault'),
+    'qa_checklist'   => __('Complete the QA checklist before passing.', 'the-admin-vault'),
 ];
 $workspace_saved_labels = [
-    'save_screening'    => __('Screening saved.', 'the-admin-vault'),
-    'mark_screened'     => __('Candidate marked as screened.', 'the-admin-vault'),
-    'reject_screen'     => __('Candidate rejected at screen.', 'the-admin-vault'),
-    'save_clearance'    => __('Clearance saved.', 'the-admin-vault'),
-    'submit_for_review' => __('Submitted for internal QA.', 'the-admin-vault'),
-    'qa_pass'           => __('QA passed — candidate cleared.', 'the-admin-vault'),
-    'qa_return'         => __('Clearance returned to researcher.', 'the-admin-vault'),
+    'save_screening'        => __('Screening saved.', 'the-admin-vault'),
+    'mark_screened'         => __('Candidate marked as screened.', 'the-admin-vault'),
+    'reject_screen'         => __('Candidate rejected at screen.', 'the-admin-vault'),
+    'save_clearance'        => __('Clearance saved.', 'the-admin-vault'),
+    'submit_for_review'     => __('Submitted for internal QA.', 'the-admin-vault'),
+    'qa_pass'               => __('QA decision recorded.', 'the-admin-vault'),
+    'qa_return'             => __('Clearance returned to researcher.', 'the-admin-vault'),
+    'release_screened_pool' => __('Screened pool released — the client has been emailed to rank.', 'the-admin-vault'),
+    'deliver_brief'         => __('Clearance record delivered to the client.', 'the-admin-vault'),
+    'outreach_logged'       => __('Outreach attempt logged.', 'the-admin-vault'),
 ];
+
+$can_handoff     = function_exists('tav_user_can_manage_brief_handoff') && tav_user_can_manage_brief_handoff($request_id);
+$can_release     = $can_handoff && tav_brief_can_release_screened_pool($request_id);
+$can_deliver     = function_exists('tav_user_can_deliver_brief_clearance')
+    && tav_user_can_deliver_brief_clearance($request_id)
+    && tav_brief_can_deliver_to_client($request_id);
+$ranking_summary = function_exists('tav_get_brief_ranking_summary') ? tav_get_brief_ranking_summary($request_id) : null;
+$ranking_size    = function_exists('ccc_get_brief_ranking_size') ? ccc_get_brief_ranking_size($request_id) : 0;
+$screened_count  = count(tav_get_brief_candidate_ids_at_stage($request_id, 'screened'));
 ?>
 
 <div class="tav-page-header">
@@ -72,7 +95,11 @@ $workspace_saved_labels = [
 
 <?php if (!empty($_GET['workspace_error'])) :
     $err_key = sanitize_key(wp_unslash($_GET['workspace_error']));
-    $err_msg = $workspace_errors[$err_key] ?? __('Could not save changes.', 'the-admin-vault');
+    $err_detail = get_transient('tav_workspace_error_' . get_current_user_id());
+    delete_transient('tav_workspace_error_' . get_current_user_id());
+    $err_msg = is_string($err_detail) && $err_detail !== ''
+        ? $err_detail
+        : ($workspace_errors[$err_key] ?? __('Could not save changes.', 'the-admin-vault'));
     ?>
     <div class="tav-notice tav-notice-error"><p><?php echo esc_html($err_msg); ?></p></div>
 <?php endif; ?>
@@ -117,6 +144,80 @@ $workspace_saved_labels = [
     </p>
 </div>
 
+<div class="tav-card tav-card--compact tav-workspace-handoff" style="margin-bottom: 1.5rem;">
+    <h2 class="tav-card-title"><?php esc_html_e('Client ranking', 'the-admin-vault'); ?></h2>
+
+    <dl class="tav-dl-inline">
+        <dt><?php esc_html_e('Creators needed (N)', 'the-admin-vault'); ?></dt>
+        <dd><?php echo esc_html((string) ($ranking_summary['target'] ?? 0)); ?></dd>
+        <dt><?php esc_html_e('Client ranks', 'the-admin-vault'); ?></dt>
+        <dd><?php echo esc_html((string) $ranking_size); ?> <span class="tav-text-muted">(<?php esc_html_e('ceil N × 1.5', 'the-admin-vault'); ?>)</span></dd>
+        <dt><?php esc_html_e('Screened', 'the-admin-vault'); ?></dt>
+        <dd><?php echo esc_html((string) $screened_count); ?></dd>
+        <?php if (function_exists('ccc_get_brief_roster_coverage')) :
+            $roster = ccc_get_brief_roster_coverage($request_id);
+            if ($roster['matched_at'] !== '') : ?>
+                <dt><?php esc_html_e('Roster coverage', 'the-admin-vault'); ?></dt>
+                <dd>
+                    <?php echo esc_html(sprintf(
+                        /* translators: 1: coverage percentage, 2: matched creators, 3: screened pool target */
+                        __('%1$d%% — %2$d matched against a pool of %3$d', 'the-admin-vault'),
+                        (int) $roster['coverage'],
+                        (int) $roster['matched'],
+                        (int) $roster['target']
+                    )); ?>
+                </dd>
+            <?php endif;
+        endif; ?>
+        <?php if (!empty($ranking_summary['ranked'])) : ?>
+            <dt><?php esc_html_e('Ranked by client', 'the-admin-vault'); ?></dt>
+            <dd><?php echo esc_html((string) $ranking_summary['ranked']); ?></dd>
+            <dt><?php esc_html_e('Cleared / in clearance / queued', 'the-admin-vault'); ?></dt>
+            <dd>
+                <?php echo esc_html(sprintf(
+                    '%d / %d / %d',
+                    (int) $ranking_summary['cleared'],
+                    (int) $ranking_summary['in_clearance'],
+                    (int) $ranking_summary['queued']
+                )); ?>
+            </dd>
+        <?php endif; ?>
+    </dl>
+
+    <?php if ($can_release) : ?>
+        <form method="post" action="<?php echo esc_url(tav_get_dashboard_view_url('brief-workspace', ['request_id' => $request_id])); ?>">
+            <?php wp_nonce_field('tav_brief_workspace_save', 'tav_workspace_nonce'); ?>
+            <input type="hidden" name="view" value="brief-workspace">
+            <input type="hidden" name="request_id" value="<?php echo esc_attr((string) $request_id); ?>">
+            <input type="hidden" name="workspace_panel" value="brief">
+            <p class="tav-text-muted"><?php esc_html_e('Releases every screened candidate to the client and emails them to rank. The internal SLA clock pauses for the ranking window.', 'the-admin-vault'); ?></p>
+            <button type="submit" name="workspace_action" value="release_screened_pool" class="tav-btn tav-btn-primary"><?php esc_html_e('Release screened pool for ranking', 'the-admin-vault'); ?></button>
+        </form>
+    <?php elseif ($brief_status === 'awaiting_client_ranking') : ?>
+        <p class="tav-text-muted"><?php esc_html_e('Waiting on the client to submit their ranking. Clearance work items are generated automatically when it lands.', 'the-admin-vault'); ?></p>
+    <?php elseif ($screened_count > 0 && $screened_count < $ranking_size) : ?>
+        <p class="tav-bc-freshness-warn">
+            <?php printf(
+                esc_html__('%1$d of %2$d screened. Screen %3$d more before the client can rank.', 'the-admin-vault'),
+                (int) $screened_count,
+                (int) $ranking_size,
+                (int) ($ranking_size - $screened_count)
+            ); ?>
+        </p>
+    <?php endif; ?>
+
+    <?php if ($can_deliver) : ?>
+        <form method="post" action="<?php echo esc_url(tav_get_dashboard_view_url('brief-workspace', ['request_id' => $request_id])); ?>">
+            <?php wp_nonce_field('tav_brief_workspace_save', 'tav_workspace_nonce'); ?>
+            <input type="hidden" name="view" value="brief-workspace">
+            <input type="hidden" name="request_id" value="<?php echo esc_attr((string) $request_id); ?>">
+            <input type="hidden" name="workspace_panel" value="brief">
+            <p class="tav-text-muted"><?php esc_html_e('Delivery releases the cleared view — findings, conflicts, reviewer and validity dates — and makes the record immutable.', 'the-admin-vault'); ?></p>
+            <button type="submit" name="workspace_action" value="deliver_brief" class="tav-btn tav-btn-primary"><?php esc_html_e('Deliver clearance record to client', 'the-admin-vault'); ?></button>
+        </form>
+    <?php endif; ?>
+</div>
+
 <div class="tav-card tav-workspace-candidates">
     <h2 class="tav-card-title"><?php esc_html_e('Candidates', 'the-admin-vault'); ?> (<?php echo esc_html((string) count($candidates)); ?>)</h2>
 
@@ -147,6 +248,10 @@ $workspace_saved_labels = [
                 ?>
                 <details class="tav-bc-row<?php echo $is_expanded ? ' is-expanded' : ''; ?>"<?php echo $is_expanded ? ' open' : ''; ?>>
                     <summary class="tav-bc-summary">
+                        <?php $client_rank = (int) get_post_meta($bc_id, 'client_rank', true); ?>
+                        <?php if ($client_rank > 0) : ?>
+                            <span class="tav-bc-summary-rank" title="<?php esc_attr_e('Client rank', 'the-admin-vault'); ?>">#<?php echo esc_html((string) $client_rank); ?></span>
+                        <?php endif; ?>
                         <span class="tav-bc-summary-name"><?php echo esc_html($creator_name); ?></span>
                         <span class="tav-status-pill"><?php echo esc_html($stage_choices[$stage] ?? $stage); ?></span>
                         <span class="tav-text-muted tav-bc-summary-vis"><?php echo esc_html($vis); ?></span>
@@ -296,13 +401,71 @@ $workspace_saved_labels = [
                                 <div class="tav-bc-section tav-field-fresh">
                                     <h3><?php esc_html_e('Clearance (this brief)', 'the-admin-vault'); ?></h3>
 
+                                    <?php
+                                    // §5: the system decides standard vs refresh from the clearance
+                                    // history, so scope is not a researcher judgement call.
+                                    $clearance_type = tav_get_brief_candidate_clearance_type($bc_id);
+                                    $prior          = $clearance_type === 'refresh'
+                                        ? tav_find_creator_valid_clearance(tav_get_candidate_creator_id($bc_id), $bc_id)
+                                        : null;
+                                    ?>
+                                    <p class="tav-text-muted">
+                                        <strong><?php esc_html_e('Clearance type:', 'the-admin-vault'); ?></strong>
+                                        <?php echo esc_html(tav_get_clearance_type_label($clearance_type)); ?>
+                                        <?php if ($prior !== null) : ?>
+                                            &middot;
+                                            <?php printf(
+                                                esc_html__('prior clearance valid until %s — check what has changed since.', 'the-admin-vault'),
+                                                esc_html($prior['valid_until'])
+                                            ); ?>
+                                        <?php else : ?>
+                                            &middot; <?php esc_html_e('no clearance on record for this creator — full check required.', 'the-admin-vault'); ?>
+                                        <?php endif; ?>
+                                    </p>
+
                                     <div class="tav-form-group">
                                         <label><?php esc_html_e('Findings narrative', 'the-admin-vault'); ?></label>
-                                        <textarea name="findings_narrative" rows="4" <?php disabled(!$can_edit); ?>><?php echo esc_textarea(is_array($clearance) ? (string) ($clearance['findings_narrative'] ?? '') : ''); ?></textarea>
+                                        <textarea name="findings_narrative" rows="4" <?php disabled(!$can_edit_clearance); ?>><?php echo esc_textarea(is_array($clearance) ? (string) ($clearance['findings_narrative'] ?? '') : ''); ?></textarea>
                                     </div>
+
+                                    <?php
+                                    $amendments = function_exists('get_post_meta')
+                                        ? get_post_meta($bc_id, 'clearance_amendments', true)
+                                        : [];
+                                    if (is_array($amendments) && !empty($amendments)) :
+                                        ?>
+                                        <div class="tav-bc-amendments">
+                                            <h4><?php esc_html_e('Amendment log', 'the-admin-vault'); ?></h4>
+                                            <ul class="tav-amendment-list">
+                                                <?php foreach (array_reverse($amendments) as $entry) :
+                                                    $by = (int) ($entry['amended_by'] ?? 0);
+                                                    $who = $by > 0 ? (get_userdata($by)->display_name ?? ('#' . $by)) : '—';
+                                                    ?>
+                                                    <li>
+                                                        <span class="tav-text-muted"><?php echo esc_html(substr((string) ($entry['amended_at'] ?? ''), 0, 10)); ?></span>
+                                                        — <?php echo esc_html($who); ?>:
+                                                        <?php echo esc_html((string) ($entry['field'] ?? 'field')); ?>
+                                                    </li>
+                                                <?php endforeach; ?>
+                                            </ul>
+                                        </div>
+                                    <?php endif; ?>
 
                                     <div class="tav-bc-conflicts">
                                         <h4><?php esc_html_e('Conflicts', 'the-admin-vault'); ?></h4>
+                                        <?php
+                                        $engaged_labels = function_exists('tav_get_creator_engaged_client_labels')
+                                            ? tav_get_creator_engaged_client_labels((int) $creator_id)
+                                            : [];
+                                        if (!empty($engaged_labels)) :
+                                            ?>
+                                            <p class="tav-notice tav-notice-info tav-conflict-hint">
+                                                <?php echo esc_html(sprintf(
+                                                    __('Already engaged with: %s. Confirm whether that is a conflict for this client.', 'the-admin-vault'),
+                                                    implode(', ', $engaged_labels)
+                                                )); ?>
+                                            </p>
+                                        <?php endif; ?>
                                         <?php foreach ($conflicts as $ci => $conflict) : ?>
                                             <div class="tav-bc-conflict-row">
                                                 <input type="text" name="conflict_type[]" placeholder="<?php esc_attr_e('Type', 'the-admin-vault'); ?>" value="<?php echo esc_attr((string) ($conflict['conflict_type'] ?? '')); ?>" <?php disabled(!$can_edit); ?>>
@@ -359,10 +522,12 @@ $workspace_saved_labels = [
                                         <?php endif; ?>
                                     <?php endif; ?>
 
-                                    <?php if ($can_edit) : ?>
+                                    <?php if ($can_edit || $can_amend) : ?>
                                         <div class="tav-bc-form-actions">
                                             <button type="submit" name="workspace_action" value="save_clearance" class="tav-btn tav-btn-secondary"><?php esc_html_e('Save clearance', 'the-admin-vault'); ?></button>
+                                            <?php if ($can_edit) : ?>
                                             <button type="submit" name="workspace_action" value="submit_for_review" class="tav-btn tav-btn-primary"><?php esc_html_e('Submit for internal QA', 'the-admin-vault'); ?></button>
+                                            <?php endif; ?>
                                         </div>
                                     <?php endif; ?>
                                 </div>
@@ -383,18 +548,24 @@ $workspace_saved_labels = [
                                     <input type="hidden" name="workspace_panel" value="qa">
                                     <div class="tav-bc-section tav-field-fresh tav-bc-qa-section">
                                         <h3><?php esc_html_e('Internal QA (reviewer)', 'the-admin-vault'); ?></h3>
-                                        <div class="tav-qa-checklist tav-ui-shell-section">
-                                            <p class="tav-text-muted"><?php esc_html_e('QA checklist — §10 P1 (UI preview)', 'the-admin-vault'); ?></p>
-                                            <?php foreach ([
-                                                __('Findings supported by evidence URLs', 'the-admin-vault'),
-                                                __('Conflicts documented with sources', 'the-admin-vault'),
-                                                __('Controversy scan record complete', 'the-admin-vault'),
-                                                __('Recommendation matches client risk tolerance', 'the-admin-vault'),
-                                                __('Disqualifier checklist version recorded', 'the-admin-vault'),
-                                            ] as $qi => $qlabel) : ?>
-                                                <label class="tav-checkbox-row"><input type="checkbox" name="qa_check_<?php echo esc_attr((string) $qi); ?>" disabled> <?php echo esc_html($qlabel); ?></label>
+                                        <?php
+                                        $qa_saved = function_exists('tav_get_saved_qa_checklist')
+                                            ? tav_get_saved_qa_checklist($bc_id)
+                                            : [];
+                                        $qa_items = function_exists('tav_get_qa_checklist_items')
+                                            ? tav_get_qa_checklist_items()
+                                            : [];
+                                        ?>
+                                        <div class="tav-qa-checklist">
+                                            <p class="tav-text-muted"><?php esc_html_e('Complete every item before passing QA.', 'the-admin-vault'); ?></p>
+                                            <?php foreach ($qa_items as $slug => $qlabel) : ?>
+                                                <label class="tav-checkbox-row">
+                                                    <input type="checkbox" name="qa_check[<?php echo esc_attr($slug); ?>]" value="1" <?php checked(!empty($qa_saved[$slug])); ?>>
+                                                    <?php echo esc_html($qlabel); ?>
+                                                </label>
                                             <?php endforeach; ?>
                                         </div>
+                                        <p class="tav-text-muted"><?php esc_html_e('Pass records your decision against the recommendation above. A flag or reject outcome drops this candidate and pulls the next one down the client\'s ranking into clearance — the client is not consulted again.', 'the-admin-vault'); ?></p>
                                         <div class="tav-form-group">
                                             <label for="qa_notes_<?php echo esc_attr((string) $bc_id); ?>"><?php esc_html_e('Return notes (required to return)', 'the-admin-vault'); ?></label>
                                             <textarea id="qa_notes_<?php echo esc_attr((string) $bc_id); ?>" name="qa_notes" rows="3" placeholder="<?php esc_attr_e('Explain what the researcher must fix…', 'the-admin-vault'); ?>"></textarea>
@@ -413,4 +584,78 @@ $workspace_saved_labels = [
             <?php endforeach; ?>
         </div>
     <?php endif; ?>
+
+<?php
+$show_outreach = in_array($brief_status, ['outreach', 'delivered'], true)
+    && ($can_edit || $can_handoff);
+$outreach_attempts = function_exists('tav_get_outreach_attempts') ? tav_get_outreach_attempts($request_id) : [];
+$outreach_candidate_id = $expand_id > 0 ? $expand_id : (!empty($candidates) ? (int) $candidates[0]->ID : 0);
+if ($show_outreach) :
+    ?>
+    <div class="tav-card" style="margin-top: 1.5rem;">
+        <h2 class="tav-card-title"><?php esc_html_e('Outreach log', 'the-admin-vault'); ?></h2>
+        <?php if (!empty($outreach_attempts)) : ?>
+            <div class="tav-table-wrap">
+                <table class="tav-table tav-table-compact">
+                    <thead>
+                        <tr>
+                            <th><?php esc_html_e('Creator', 'the-admin-vault'); ?></th>
+                            <th><?php esc_html_e('Channel', 'the-admin-vault'); ?></th>
+                            <th><?php esc_html_e('Outcome', 'the-admin-vault'); ?></th>
+                            <th><?php esc_html_e('Contacted', 'the-admin-vault'); ?></th>
+                            <th><?php esc_html_e('Notes', 'the-admin-vault'); ?></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($outreach_attempts as $row) : ?>
+                            <tr>
+                                <td><?php echo esc_html($row['creator']); ?></td>
+                                <td><?php echo esc_html($row['channel']); ?></td>
+                                <td><?php echo esc_html($row['outcome']); ?></td>
+                                <td><?php echo esc_html(substr($row['contacted_at'], 0, 10)); ?></td>
+                                <td><?php echo esc_html($row['notes']); ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php else : ?>
+            <p class="tav-text-muted"><?php esc_html_e('No outreach attempts logged yet.', 'the-admin-vault'); ?></p>
+        <?php endif; ?>
+
+        <?php if ($can_edit && $outreach_candidate_id > 0) : ?>
+            <form method="post" action="<?php echo esc_url(tav_get_dashboard_view_url('brief-workspace', ['request_id' => $request_id])); ?>" class="tav-bc-form" style="margin-top: 1rem;">
+                <?php wp_nonce_field('tav_brief_workspace_save', 'tav_workspace_nonce'); ?>
+                <input type="hidden" name="view" value="brief-workspace">
+                <input type="hidden" name="request_id" value="<?php echo esc_attr((string) $request_id); ?>">
+                <input type="hidden" name="candidate_id" value="<?php echo esc_attr((string) $outreach_candidate_id); ?>">
+                <input type="hidden" name="workspace_panel" value="outreach">
+                <div class="tav-bc-form-grid">
+                    <div class="tav-form-group">
+                        <label for="outreach_channel"><?php esc_html_e('Channel', 'the-admin-vault'); ?></label>
+                        <select id="outreach_channel" name="outreach_channel" required>
+                            <option value="dm"><?php esc_html_e('DM', 'the-admin-vault'); ?></option>
+                            <option value="email"><?php esc_html_e('Email', 'the-admin-vault'); ?></option>
+                            <option value="manager"><?php esc_html_e('Manager', 'the-admin-vault'); ?></option>
+                        </select>
+                    </div>
+                    <div class="tav-form-group">
+                        <label for="outreach_outcome"><?php esc_html_e('Outcome', 'the-admin-vault'); ?></label>
+                        <select id="outreach_outcome" name="outreach_outcome" required>
+                            <option value="sent"><?php esc_html_e('Sent', 'the-admin-vault'); ?></option>
+                            <option value="replied"><?php esc_html_e('Replied', 'the-admin-vault'); ?></option>
+                            <option value="declined"><?php esc_html_e('Declined', 'the-admin-vault'); ?></option>
+                            <option value="no_response"><?php esc_html_e('No response', 'the-admin-vault'); ?></option>
+                        </select>
+                    </div>
+                    <div class="tav-form-group" style="grid-column: 1 / -1;">
+                        <label for="outreach_notes"><?php esc_html_e('Notes', 'the-admin-vault'); ?></label>
+                        <textarea id="outreach_notes" name="outreach_notes" rows="2"></textarea>
+                    </div>
+                </div>
+                <button type="submit" class="tav-btn tav-btn-primary"><?php esc_html_e('Log outreach attempt', 'the-admin-vault'); ?></button>
+            </form>
+        <?php endif; ?>
+    </div>
+<?php endif; ?>
 </div>

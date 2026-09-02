@@ -23,17 +23,25 @@ if ($is_storytellers):
     $storytellers_form_action = tav_get_dashboard_view_url('storytellers');
     $country_choices  = tav_get_country_choices();
     $language_choices = tav_get_language_choices();
+    // §4 gives a researcher roster search on basic fields. Engagement rate and
+    // record status are internal assessment signals, so they are held back from
+    // anyone without full roster access.
+    $can_view_full_roster = tav_user_can('vs_view_roster_full');
+    $roster_col_count     = $can_view_full_roster ? 8 : 6;
 ?>
     <!-- ── Storytellers Database View ────────── -->
     <div class="tav-page-header tav-storytellers-header">
         <div class="tav-storytellers-header-left">
             <h1 class="tav-page-title"><?php esc_html_e('Storyteller Database', 'the-admin-vault'); ?></h1>
-            <p class="tav-page-subtitle"><?php esc_html_e('Manage your exclusive talent list', 'the-admin-vault'); ?></p>
+            <p class="tav-page-subtitle"><?php esc_html_e('Creator records, clearance history and roster coverage', 'the-admin-vault'); ?></p>
         </div>
         <a href="<?php echo esc_url(tav_get_dashboard_view_url('add-teller')); ?>" class="tav-btn tav-btn-primary">
             <span class="dashicons dashicons-plus"></span>
             <?php esc_html_e('Add Storyteller', 'the-admin-vault'); ?>
         </a>
+        <?php if (tav_user_can('vs_export_roster') && function_exists('tav_get_roster_export_url')) : ?>
+            <a href="<?php echo esc_url(tav_get_roster_export_url()); ?>" class="tav-btn tav-btn-secondary"><?php esc_html_e('Export CSV', 'the-admin-vault'); ?></a>
+        <?php endif; ?>
     </div>
 
     <form method="get" action="<?php echo esc_url($storytellers_form_action); ?>" class="tav-storytellers-toolbar" id="tav-storytellers-toolbar">
@@ -119,8 +127,10 @@ if ($is_storytellers):
                     <th class="tav-col-sortable"><?php esc_html_e('Niche', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
                     <th class="tav-col-sortable"><?php esc_html_e('Platform', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
                     <th class="tav-col-sortable"><?php esc_html_e('Followers', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
-                    <th class="tav-col-sortable"><?php esc_html_e('Engagement', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
-                    <th class="tav-col-sortable"><?php esc_html_e('Status', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
+                    <?php if ($can_view_full_roster) : ?>
+                        <th class="tav-col-sortable"><?php esc_html_e('Engagement', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
+                        <th class="tav-col-sortable"><?php esc_html_e('Status', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
+                    <?php endif; ?>
                     <th class="tav-col-actions"><?php esc_html_e('Actions', 'the-admin-vault'); ?></th>
                 </tr>
             </thead>
@@ -301,6 +311,7 @@ if ($is_storytellers):
                             <td><span class="tav-cell-secondary tav-cell-niche"><?php echo esc_html($niche); ?></span></td>
                             <td><span class="tav-cell-secondary"><?php echo esc_html($plat_str); ?></span></td>
                             <td><span class="tav-cell-primary"><?php echo esc_html(tav_format_metric((int)$followers)); ?></span></td>
+                            <?php if ($can_view_full_roster) : ?>
                             <td>
                                 <?php if ($engagement > 0):
                                     $eng_class = $engagement >= 6 ? 'tav-eng-high' : ($engagement >= 3 ? 'tav-eng-mid' : 'tav-eng-low');
@@ -317,14 +328,17 @@ if ($is_storytellers):
                                     <?php echo esc_html(ucwords(str_replace('_', ' ', $record_status))); ?>
                                 </span>
                             </td>
+                            <?php endif; ?>
                             <td class="actions tav-col-actions">
                                 <div class="tav-actions-wrap">
                                     <a href="<?php echo esc_url(tav_get_dashboard_view_url('edit-teller', ['post_id' => $post->ID])); ?>" class="tav-btn-icon" title="Edit">
                                         <span class="dashicons dashicons-edit"></span>
                                     </a>
+                                    <?php if (current_user_can('delete_post', $post->ID)) : ?>
                                     <a href="<?php echo esc_url(get_delete_post_link($post->ID)); ?>" class="tav-btn-icon delete" title="Delete">
                                         <span class="dashicons dashicons-trash"></span>
                                     </a>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                         </tr>
@@ -332,7 +346,7 @@ if ($is_storytellers):
                     endforeach;
                 else: ?>
                     <tr>
-                        <td colspan="8" class="tav-empty"><?php esc_html_e('No storytellers found.', 'the-admin-vault'); ?></td>
+                        <td colspan="<?php echo esc_attr((string) $roster_col_count); ?>" class="tav-empty"><?php esc_html_e('No storytellers found.', 'the-admin-vault'); ?></td>
                     </tr>
                 <?php
                 endif; ?>
@@ -382,7 +396,7 @@ if ($is_storytellers):
     $languages = [];
     $record_status = 'candidate';
     $contact_email = '';
-    $engaged_with = '';
+    $engaged_with = [];
     $internal_tag_ids = [];
     $date_added = '';
     $engagement_rate = 0.0;
@@ -407,7 +421,10 @@ if ($is_storytellers):
         $languages = (array) (get_field('languages', $post_id) ?: []);
         $record_status = get_field('record_status', $post_id) ?: 'candidate';
         $contact_email = get_field('contact_email', $post_id) ?: get_field('private_contact', $post_id) ?: '';
-        $engaged_with = get_field('engaged_with', $post_id) ?: '';
+        $engaged_with = get_field('engaged_with', $post_id) ?: [];
+        if (!is_array($engaged_with)) {
+            $engaged_with = $engaged_with !== '' ? [(int) $engaged_with] : [];
+        }
         $date_added = get_field('date_added', $post_id) ?: '';
         $profile_image_id = get_field('profile_image', $post_id) ?: '';
         
@@ -468,6 +485,7 @@ if ($is_storytellers):
     </a>
     
     <h1 class="tav-form-title"><?php echo esc_html($title); ?></h1>
+    <div id="tav-dedup-banner" class="tav-form-notice tav-form-notice--warning" hidden></div>
 
     <?php if (!empty($_GET['saved'])): ?>
         <div class="tav-form-notice tav-form-notice--success">
@@ -587,8 +605,18 @@ if ($is_storytellers):
                     <input type="email" id="contact_email" name="contact_email" value="<?php echo esc_attr($contact_email); ?>">
                 </div>
                 <div class="tav-form-group">
-                    <label for="engaged_with"><?php esc_html_e('Engaged With (orgs)', 'the-admin-vault'); ?></label>
-                    <textarea id="engaged_with" name="engaged_with" rows="2"><?php echo esc_textarea($engaged_with); ?></textarea>
+                    <label for="engaged_with"><?php esc_html_e('Engaged With (clients)', 'the-admin-vault'); ?></label>
+                    <?php
+                    $engaged_ids = is_array($engaged_with) ? array_map('intval', $engaged_with) : [];
+                    $clients     = get_users(['role' => 'um_client', 'orderby' => 'display_name', 'order' => 'ASC']);
+                    ?>
+                    <select id="engaged_with" name="engaged_with[]" multiple size="4" class="tav-input-block">
+                        <?php foreach ($clients as $client_user) : ?>
+                            <option value="<?php echo esc_attr((string) $client_user->ID); ?>" <?php selected(in_array((int) $client_user->ID, $engaged_ids, true)); ?>>
+                                <?php echo esc_html($client_user->display_name . ' (' . $client_user->user_email . ')'); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
             </div>
             
@@ -801,6 +829,80 @@ if ($is_storytellers):
             $('#platforms-container').append(html);
             platformIndex++;
         });
+
+        function tavShowDedup(html) {
+            var $b = $('#tav-dedup-banner');
+            if (!html) {
+                $b.prop('hidden', true).empty();
+                return;
+            }
+            $b.html(html).prop('hidden', false);
+        }
+
+        function tavLookupHandle($row) {
+            if (typeof tavData === 'undefined') {
+                return;
+            }
+            var platform = $row.find('select[name*="[platform_name]"]').val();
+            var handle = $row.find('input[name*="[handle]"]').val();
+            if (!platform || !handle) {
+                return;
+            }
+            $.post(tavData.ajaxurl, {
+                action: 'tav_lookup_platform_handle',
+                nonce: tavData.nonce,
+                platform: platform,
+                handle: handle,
+                exclude: $('input[name="post_id"]').val() || 0
+            }, function (res) {
+                if (!res || !res.success || !res.data || !res.data.match) {
+                    return;
+                }
+                var m = res.data.match;
+                tavShowDedup(
+                    '<strong><?php echo esc_js(__('This handle already exists.', 'the-admin-vault')); ?></strong> ' +
+                    '<?php echo esc_js(__('Open the existing record instead of creating a duplicate:', 'the-admin-vault')); ?> ' +
+                    '<a href="' + m.url + '">' + m.title + '</a>'
+                );
+            });
+        }
+
+        $('#platforms-container').on('blur', 'input[name*="[handle]"]', function () {
+            tavLookupHandle($(this).closest('.tav-platform-row'));
+        });
+        $('#platforms-container').on('change', 'select[name*="[platform_name]"]', function () {
+            tavLookupHandle($(this).closest('.tav-platform-row'));
+        });
+
+        var nameTimer;
+        function tavLookupName() {
+            if (typeof tavData === 'undefined') {
+                return;
+            }
+            clearTimeout(nameTimer);
+            nameTimer = setTimeout(function () {
+                $.post(tavData.ajaxurl, {
+                    action: 'tav_lookup_creator_name',
+                    nonce: tavData.nonce,
+                    first_name: $('#first_name').val(),
+                    last_name: $('#last_name').val(),
+                    exclude: $('input[name="post_id"]').val() || 0
+                }, function (res) {
+                    if (!res || !res.success || !res.data || !res.data.matches || !res.data.matches.length) {
+                        return;
+                    }
+                    var links = res.data.matches.map(function (m) {
+                        return '<a href="' + m.url + '">' + m.title + '</a>';
+                    }).join(', ');
+                    tavShowDedup(
+                        '<strong><?php echo esc_js(__('A similar name is already on the roster.', 'the-admin-vault')); ?></strong> ' +
+                        '<?php echo esc_js(__('This is a warning — handles change. Existing records:', 'the-admin-vault')); ?> ' +
+                        links
+                    );
+                });
+            }, 400);
+        }
+        $('#first_name, #last_name').on('blur', tavLookupName);
 
         // Mirror the server-side engagement bounds while typing (§11.2).
         $('#platforms-container').on('input', '.tav-engagement-input', function() {

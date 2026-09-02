@@ -7,7 +7,7 @@
 
 defined('ABSPATH') || exit;
 
-if (!current_user_can('edit_storytellers')) {
+if (!tav_user_can('vs_access_operator_portal')) {
     echo '<div class="tav-notice tav-notice-error"><p>' . esc_html__('You do not have permission to view roles.', 'the-admin-vault') . '</p></div>';
     return;
 }
@@ -27,8 +27,6 @@ $roles = [
         <p class="tav-page-subtitle"><?php esc_html_e('Access rules per role — researchers gather evidence; reviewers grant clearance.', 'the-admin-vault'); ?></p>
     </div>
 </div>
-
-<?php tav_render_ui_shell_notice('§4 Roles'); ?>
 
 <div class="tav-card" style="margin-bottom: 1.5rem;">
     <h2 class="tav-card-title"><?php esc_html_e('WordPress roles', 'the-admin-vault'); ?></h2>

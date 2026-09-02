@@ -11,7 +11,7 @@ if (
     $_SERVER['REQUEST_METHOD'] === 'POST'
     && isset($_POST['tav_niches_nonce'])
     && wp_verify_nonce($_POST['tav_niches_nonce'], 'tav_save_niches')
-    && (current_user_can('edit_storytellers') || current_user_can('manage_options'))
+    && tav_user_can('vs_manage_briefs')
 ) {
     if (isset($_POST['tav_niches_list'])) {
         update_option('tav_niches_list', wp_kses_post(stripslashes($_POST['tav_niches_list'])));

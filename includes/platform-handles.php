@@ -315,3 +315,96 @@ function tav_platform_warning_admin_notice(): void
     }
     echo '</ul></div>';
 }
+
+/**
+ * Creators whose display name is a close match (soft warning, §2.4).
+ *
+ * @return array<int, array{id: int, title: string}>
+ */
+function tav_find_creators_by_similar_name(string $name, int $exclude_post_id = 0): array
+{
+    $name = trim($name);
+    if (strlen($name) < 3) {
+        return [];
+    }
+
+    $posts = get_posts([
+        'post_type'      => 'storyteller',
+        'post_status'    => ['publish', 'draft'],
+        'posts_per_page' => 8,
+        's'              => $name,
+        'post__not_in'   => $exclude_post_id > 0 ? [$exclude_post_id] : [],
+    ]);
+
+    $matches = [];
+    $needle  = strtolower($name);
+    foreach ($posts as $post) {
+        $title = strtolower($post->post_title);
+        similar_text($needle, $title, $pct);
+        if ($pct >= 55 || str_contains($title, $needle) || str_contains($needle, $title)) {
+            $matches[] = [
+                'id'    => (int) $post->ID,
+                'title' => $post->post_title,
+                'url'   => function_exists('tav_get_dashboard_view_url')
+                    ? tav_get_dashboard_view_url('edit-teller', ['post_id' => $post->ID])
+                    : get_edit_post_link($post->ID, 'raw'),
+            ];
+        }
+    }
+
+    return $matches;
+}
+
+/**
+ * AJAX: match a platform handle before create (§2.4 search-before-create).
+ */
+function tav_ajax_lookup_platform_handle(): void
+{
+    check_ajax_referer('tav_dashboard_nonce', 'nonce');
+    if (!current_user_can('edit_storytellers') && !tav_user_can('vs_search_roster')) {
+        wp_send_json_error(['message' => 'forbidden'], 403);
+    }
+
+    $platform = sanitize_key(wp_unslash($_POST['platform'] ?? ''));
+    $handle   = tav_normalize_platform_handle((string) wp_unslash($_POST['handle'] ?? ''));
+    $exclude  = (int) ($_POST['exclude'] ?? 0);
+
+    if ($platform === '' || $handle === '') {
+        wp_send_json_success(['match' => null]);
+    }
+
+    $id = tav_find_creator_by_platform_handle($platform, $handle, $exclude);
+    if ($id <= 0) {
+        wp_send_json_success(['match' => null]);
+    }
+
+    wp_send_json_success([
+        'match' => [
+            'id'    => $id,
+            'title' => get_the_title($id),
+            'url'   => function_exists('tav_get_dashboard_view_url')
+                ? tav_get_dashboard_view_url('edit-teller', ['post_id' => $id])
+                : get_edit_post_link($id, 'raw'),
+        ],
+    ]);
+}
+add_action('wp_ajax_tav_lookup_platform_handle', 'tav_ajax_lookup_platform_handle');
+
+/**
+ * AJAX: fuzzy display-name warning.
+ */
+function tav_ajax_lookup_creator_name(): void
+{
+    check_ajax_referer('tav_dashboard_nonce', 'nonce');
+    if (!current_user_can('edit_storytellers') && !tav_user_can('vs_search_roster')) {
+        wp_send_json_error(['message' => 'forbidden'], 403);
+    }
+
+    $first   = sanitize_text_field(wp_unslash($_POST['first_name'] ?? ''));
+    $last    = sanitize_text_field(wp_unslash($_POST['last_name'] ?? ''));
+    $exclude = (int) ($_POST['exclude'] ?? 0);
+    $name    = trim($first . ' ' . $last);
+
+    wp_send_json_success(['matches' => tav_find_creators_by_similar_name($name, $exclude)]);
+}
+add_action('wp_ajax_tav_lookup_creator_name', 'tav_ajax_lookup_creator_name');

@@ -265,6 +265,15 @@ function tav_enqueue_admin_portal_assets(): void
     );
 
     $view = sanitize_key($_GET['view'] ?? 'dashboard');
+    if ($view === 'brief-workspace') {
+        wp_enqueue_script(
+            'tav-workspace-findings',
+            TAV_PLUGIN_URL . 'assets/js/workspace-findings.js',
+            [],
+            TAV_VERSION,
+            true
+        );
+    }
     if ($view === 'account-settings') {
         if (function_exists('UM')) {
             wp_enqueue_script('um_account');
@@ -410,6 +419,9 @@ function tav_admin_portal_handle_post_actions(): void
     if (function_exists('tav_process_brief_workspace_submission')) {
         tav_process_brief_workspace_submission();
     }
+    if (function_exists('tav_process_create_brief_submission')) {
+        tav_process_create_brief_submission();
+    }
 }
 add_action('template_redirect', 'tav_admin_portal_handle_post_actions', 0);
 
@@ -437,6 +449,9 @@ function tav_admin_portal_access_guard(): void
     }
 
     if (!is_user_logged_in()) {
+        if (function_exists('ccc_redirect_to_login')) {
+            ccc_redirect_to_login('session');
+        }
         auth_redirect();
     }
 

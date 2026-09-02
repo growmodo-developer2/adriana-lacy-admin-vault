@@ -190,7 +190,7 @@ function tav_user_can_review_brief_qa(int $request_id, ?WP_User $user = null): b
     }
 
     $user = $user ?? wp_get_current_user();
-    if (!function_exists('tav_user_is_reviewer') || !tav_user_is_reviewer($user)) {
+    if (!tav_user_can('vs_review_qa', $user)) {
         return false;
     }
 
@@ -202,7 +202,12 @@ function tav_user_can_review_brief_qa(int $request_id, ?WP_User $user = null): b
 }
 
 /**
- * BriefCandidates still awaiting QA decision.
+ * BriefCandidates a reviewer still owes a QA decision on.
+ *
+ * Only rows explicitly submitted for review count. A row with no QA status has
+ * not been submitted yet, so it belongs to the researcher, not the reviewer —
+ * counting it here would hold the whole brief in internal_qa and lock the
+ * researcher out of clearance work they have not started.
  *
  * @return int[]
  */
@@ -216,7 +221,7 @@ function tav_get_pending_qa_candidate_ids(int $request_id): array
         }
         $clearance = function_exists('get_field') ? get_field('clearance_block', $bc->ID) : [];
         $qa = is_array($clearance) ? (string) ($clearance['qa_status'] ?? '') : '';
-        if ($qa === '' || $qa === 'pending') {
+        if ($qa === 'pending') {
             $pending[] = (int) $bc->ID;
         }
     }
@@ -289,6 +294,24 @@ function tav_save_brief_candidate_screening(int $candidate_id, array $post, stri
             'freshness_gate',
             __('Cannot mark as screened until platform figures are refreshed (figures as of must be within 60 days).', 'the-admin-vault')
         );
+    }
+
+    if ($action === 'mark_screened' && function_exists('tav_audience_authenticity_is_stale') && tav_audience_authenticity_is_stale($candidate_id)) {
+        return new WP_Error(
+            'authenticity_stale',
+            __('Cannot mark as screened until the audience authenticity check is refreshed (must be within 90 days).', 'the-admin-vault')
+        );
+    }
+
+    if ($action === 'mark_screened') {
+        $auth_result = sanitize_key($post['audience_authenticity_result'] ?? '');
+        $auth_date   = sanitize_text_field(wp_unslash($post['audience_authenticity_date'] ?? ''));
+        if ($auth_result === '' || $auth_date === '') {
+            return new WP_Error(
+                'authenticity_required',
+                __('Audience authenticity result and date are required before marking screened.', 'the-admin-vault')
+            );
+        }
     }
 
     $checked = isset($post['disqualifier_checked']) ? array_map('sanitize_key', (array) $post['disqualifier_checked']) : [];
@@ -383,13 +406,34 @@ function tav_save_brief_candidate_clearance(int $candidate_id, array $post, stri
 
     $brief = function_exists('get_field') ? get_field('brief', $candidate_id) : 0;
     $brief_id = is_object($brief) ? (int) $brief->ID : (int) $brief;
-    if ($brief_id > 0 && tav_brief_is_immutable($brief_id)) {
-        return new WP_Error('immutable', __('This brief is delivered and cannot be edited.', 'the-admin-vault'));
-    }
 
     $existing = function_exists('get_field') ? get_field('clearance_block', $candidate_id) : [];
     if (!is_array($existing)) {
         $existing = [];
+    }
+
+    $immutable = $brief_id > 0 && tav_brief_is_immutable($brief_id);
+
+    if ($immutable) {
+        if (!function_exists('tav_user_can_deliver_brief_clearance') || !tav_user_can_deliver_brief_clearance($brief_id)) {
+            return new WP_Error('immutable', __('This brief is delivered and cannot be edited.', 'the-admin-vault'));
+        }
+
+        $new_narrative = wp_kses_post(wp_unslash($post['findings_narrative'] ?? ''));
+        $old_narrative = (string) ($existing['findings_narrative'] ?? '');
+        if ($new_narrative !== $old_narrative) {
+            $existing['findings_narrative'] = $new_narrative;
+            update_field('clearance_block', $existing, $candidate_id);
+            if (function_exists('tav_append_clearance_amendment')) {
+                tav_append_clearance_amendment($candidate_id, [
+                    'field'     => 'findings_narrative',
+                    'old_value' => $old_narrative,
+                    'new_value' => $new_narrative,
+                ]);
+            }
+        }
+
+        return true;
     }
 
     $clearance = array_merge($existing, [
@@ -410,8 +454,17 @@ function tav_save_brief_candidate_clearance(int $candidate_id, array $post, stri
 
     update_field('clearance_block', $clearance, $candidate_id);
 
+    $creator_id = (int) (function_exists('get_field') ? get_field('creator', $candidate_id) : 0);
+    if (function_exists('tav_save_findings_stepp_from_post')) {
+        $saved = tav_save_findings_stepp_from_post($candidate_id, $creator_id, $post, true);
+        if (is_wp_error($saved)) {
+            return $saved;
+        }
+    }
+
     if ($action === 'submit_for_review') {
         update_field('stage', 'in_clearance', $candidate_id);
+        tav_sync_brief_candidate_clearance_type($candidate_id);
 
         $brief = function_exists('get_field') ? get_field('brief', $candidate_id) : 0;
         $brief_id = is_object($brief) ? (int) $brief->ID : (int) $brief;
@@ -423,6 +476,7 @@ function tav_save_brief_candidate_clearance(int $candidate_id, array $post, stri
         $stage = function_exists('get_field') ? (string) get_field('stage', $candidate_id) : '';
         if ($stage === 'client_ranked') {
             update_field('stage', 'in_clearance', $candidate_id);
+            tav_sync_brief_candidate_clearance_type($candidate_id, true);
         }
     }
 
@@ -431,6 +485,11 @@ function tav_save_brief_candidate_clearance(int $candidate_id, array $post, stri
 
 /**
  * Reviewer passes internal QA on a candidate.
+ *
+ * A pass records the reviewer's decision; the recommendation on the clearance
+ * block decides the outcome. Clear means cleared. Flag or reject means the
+ * candidate is out and the next candidate down the client's ranking is pulled
+ * into clearance automatically (§5 rework path 2) — the client is not consulted.
  *
  * @return true|WP_Error
  */
@@ -459,18 +518,74 @@ function tav_reviewer_pass_brief_candidate_qa(int $candidate_id, int $request_id
         'reviewed_on'  => $now,
         'valid_until'  => !empty($existing['valid_until'])
             ? $existing['valid_until']
-            : gmdate('Y-m-d', strtotime('+90 days')),
+            : gmdate('Y-m-d', strtotime('+' . tav_get_clearance_validity_days($request_id) . ' days')),
     ]);
 
     update_field('clearance_block', $clearance, $candidate_id);
-    update_field('stage', 'cleared', $candidate_id);
-    update_field('visibility', 'cleared', $candidate_id);
 
-    if (empty(tav_get_pending_qa_candidate_ids($request_id)) && function_exists('ccc_set_request_status')) {
-        ccc_set_request_status($request_id, 'outreach');
+    $recommendation = (string) ($existing['overall_recommendation'] ?? '');
+    $is_cleared     = !in_array($recommendation, ['flag', 'reject'], true);
+
+    if ($is_cleared) {
+        update_field('stage', 'cleared', $candidate_id);
+        update_field('visibility', 'cleared', $candidate_id);
+    } else {
+        update_field('stage', 'flagged', $candidate_id);
     }
 
+    tav_advance_brief_after_qa_decision($request_id);
+
     return true;
+}
+
+/**
+ * Clearance validity window in days — §11.4.
+ *
+ * 90 days standard, 30 where the client declared low tolerance on any risk
+ * dimension. §11.4 also shortens the window for government and political
+ * clients; there is no client-type field to read yet, so that arm is not
+ * implemented and a low declaration is the only trigger.
+ */
+function tav_get_clearance_validity_days(int $request_id): int
+{
+    if (function_exists('tav_get_brief_client_organization_type')) {
+        $org = tav_get_brief_client_organization_type($request_id);
+        if (in_array($org, ['government', 'political'], true)) {
+            return 30;
+        }
+    }
+
+    if (function_exists('ccc_get_brief_risk_tolerance')) {
+        return in_array('low', ccc_get_brief_risk_tolerance($request_id), true) ? 30 : 90;
+    }
+
+    return 90;
+}
+
+/**
+ * Move the brief on after a QA decision, refilling clearance from the ranking.
+ */
+function tav_advance_brief_after_qa_decision(int $request_id): void
+{
+    if (function_exists('ccc_fill_brief_clearance_queue')) {
+        ccc_fill_brief_clearance_queue($request_id);
+    }
+
+    if (!empty(tav_get_pending_qa_candidate_ids($request_id)) || !function_exists('ccc_set_request_status')) {
+        return;
+    }
+
+    if (!function_exists('ccc_get_brief_clearance_progress')) {
+        ccc_set_request_status($request_id, 'outreach');
+
+        return;
+    }
+
+    $progress   = ccc_get_brief_clearance_progress($request_id);
+    $target_met = $progress['cleared'] >= $progress['target'];
+    $exhausted  = $progress['in_clearance'] === 0 && $progress['queued'] === 0;
+
+    ccc_set_request_status($request_id, $target_met || $exhausted ? 'outreach' : 'clearance');
 }
 
 /**
@@ -504,6 +619,7 @@ function tav_reviewer_return_brief_candidate_qa(int $candidate_id, int $request_
 
     $returns = (int) get_post_meta($request_id, 'qa_return_count', true);
     update_post_meta($request_id, 'qa_return_count', $returns + 1);
+    update_post_meta($request_id, 'qa_last_return_at', gmdate('Y-m-d H:i:s'));
 
     if (function_exists('ccc_set_request_status')) {
         ccc_set_request_status($request_id, 'clearance');
@@ -537,6 +653,29 @@ function tav_process_brief_workspace_submission(): void
 
     $args = ['request_id' => $request_id];
 
+    // Brief-level handoffs act on the whole brief, so they carry no candidate.
+    if ($panel === 'brief') {
+        if ($request_id <= 0 || get_post_type($request_id) !== 'request') {
+            $args['workspace_error'] = 'invalid';
+        } else {
+            $result = $action === 'deliver_brief'
+                ? tav_deliver_brief_to_client($request_id)
+                : ($action === 'release_screened_pool'
+                    ? tav_release_screened_pool_to_client($request_id)
+                    : new WP_Error('invalid', __('Unknown action.', 'the-admin-vault')));
+
+            if (is_wp_error($result)) {
+                $args['workspace_error'] = $result->get_error_code();
+                set_transient('tav_workspace_error_' . get_current_user_id(), $result->get_error_message(), 60);
+            } else {
+                $args['workspace_saved'] = $action;
+            }
+        }
+
+        wp_safe_redirect(tav_get_dashboard_view_url('brief-workspace', $args));
+        exit;
+    }
+
     if ($request_id <= 0 || $candidate_id <= 0 || get_post_type($candidate_id) !== 'brief_candidate') {
         $args['workspace_error'] = 'invalid';
         wp_safe_redirect(tav_get_dashboard_view_url('brief-workspace', $args));
@@ -558,9 +697,17 @@ function tav_process_brief_workspace_submission(): void
             exit;
         }
     } elseif (!tav_user_can_edit_brief_workspace($request_id)) {
-        $args['workspace_error'] = 'locked';
-        wp_safe_redirect(tav_get_dashboard_view_url('brief-workspace', $args));
-        exit;
+        $may_amend = $panel === 'clearance'
+            && $action === 'save_clearance'
+            && function_exists('tav_user_can_deliver_brief_clearance')
+            && tav_user_can_deliver_brief_clearance($request_id)
+            && function_exists('tav_brief_is_immutable')
+            && tav_brief_is_immutable($request_id);
+        if (!$may_amend) {
+            $args['workspace_error'] = 'locked';
+            wp_safe_redirect(tav_get_dashboard_view_url('brief-workspace', $args));
+            exit;
+        }
     }
 
     if ($panel === 'screening') {
@@ -569,7 +716,17 @@ function tav_process_brief_workspace_submission(): void
         $result = tav_save_brief_candidate_clearance($candidate_id, $_POST, $action);
     } elseif ($panel === 'qa') {
         if ($action === 'qa_pass') {
-            $result = tav_reviewer_pass_brief_candidate_qa($candidate_id, $request_id);
+            $checked = function_exists('tav_parse_qa_checklist_from_post')
+                ? tav_parse_qa_checklist_from_post($_POST)
+                : [];
+            if (function_exists('tav_save_qa_checklist_to_candidate')) {
+                tav_save_qa_checklist_to_candidate($candidate_id, $checked);
+            }
+            if (function_exists('tav_qa_checklist_is_complete') && !tav_qa_checklist_is_complete($checked)) {
+                $result = new WP_Error('qa_checklist', __('Complete the QA checklist before passing.', 'the-admin-vault'));
+            } else {
+                $result = tav_reviewer_pass_brief_candidate_qa($candidate_id, $request_id);
+            }
         } elseif ($action === 'qa_return') {
             $notes = isset($_POST['qa_notes']) ? wp_unslash($_POST['qa_notes']) : '';
             $result = tav_reviewer_return_brief_candidate_qa($candidate_id, $request_id, $notes);
