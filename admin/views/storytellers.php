@@ -32,17 +32,22 @@ if ($is_storytellers):
     <!-- ── Storytellers Database View ────────── -->
     <div class="tav-page-header tav-storytellers-header">
         <div class="tav-storytellers-header-left">
-            <h1 class="tav-page-title"><?php esc_html_e('Storyteller Database', 'the-admin-vault'); ?></h1>
-            <p class="tav-page-subtitle"><?php esc_html_e('Creator records, clearance history and roster coverage', 'the-admin-vault'); ?></p>
+            <h1 class="tav-page-title"><?php esc_html_e('Creator roster', 'the-admin-vault'); ?></h1>
+            <p class="tav-page-subtitle"><?php esc_html_e('Creator records, clearance history, and roster coverage.', 'the-admin-vault'); ?></p>
         </div>
         <a href="<?php echo esc_url(tav_get_dashboard_view_url('add-teller')); ?>" class="tav-btn tav-btn-primary">
             <span class="dashicons dashicons-plus"></span>
-            <?php esc_html_e('Add Storyteller', 'the-admin-vault'); ?>
+            <?php esc_html_e('Add creator', 'the-admin-vault'); ?>
         </a>
         <?php if (tav_user_can('vs_export_roster') && function_exists('tav_get_roster_export_url')) : ?>
             <a href="<?php echo esc_url(tav_get_roster_export_url()); ?>" class="tav-btn tav-btn-secondary"><?php esc_html_e('Export CSV', 'the-admin-vault'); ?></a>
         <?php endif; ?>
     </div>
+    <?php if (!empty($_GET['saved'])) : ?>
+        <div class="tav-form-notice tav-form-notice--success">
+            <?php esc_html_e('Creator saved.', 'the-admin-vault'); ?>
+        </div>
+    <?php endif; ?>
 
     <form method="get" action="<?php echo esc_url($storytellers_form_action); ?>" class="tav-storytellers-toolbar" id="tav-storytellers-toolbar">
         <?php tav_render_dashboard_form_hiddens('storytellers'); ?>
@@ -122,14 +127,14 @@ if ($is_storytellers):
         <table class="tav-boutique-table tav-storytellers-table">
             <thead>
                 <tr>
-                    <th class="tav-col-sortable"><?php esc_html_e('Name', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
-                    <th class="tav-col-sortable"><?php esc_html_e('Region', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
-                    <th class="tav-col-sortable"><?php esc_html_e('Niche', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
-                    <th class="tav-col-sortable"><?php esc_html_e('Platform', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
-                    <th class="tav-col-sortable"><?php esc_html_e('Followers', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
+                    <th><?php esc_html_e('Name', 'the-admin-vault'); ?></th>
+                    <th><?php esc_html_e('Region', 'the-admin-vault'); ?></th>
+                    <th><?php esc_html_e('Niche', 'the-admin-vault'); ?></th>
+                    <th><?php esc_html_e('Platform', 'the-admin-vault'); ?></th>
+                    <th><?php esc_html_e('Followers', 'the-admin-vault'); ?></th>
                     <?php if ($can_view_full_roster) : ?>
-                        <th class="tav-col-sortable"><?php esc_html_e('Engagement', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
-                        <th class="tav-col-sortable"><?php esc_html_e('Status', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
+                        <th><?php esc_html_e('Engagement', 'the-admin-vault'); ?></th>
+                        <th><?php esc_html_e('Status', 'the-admin-vault'); ?></th>
                     <?php endif; ?>
                     <th class="tav-col-actions"><?php esc_html_e('Actions', 'the-admin-vault'); ?></th>
                 </tr>
@@ -346,7 +351,7 @@ if ($is_storytellers):
                     endforeach;
                 else: ?>
                     <tr>
-                        <td colspan="<?php echo esc_attr((string) $roster_col_count); ?>" class="tav-empty"><?php esc_html_e('No storytellers found.', 'the-admin-vault'); ?></td>
+                        <td colspan="<?php echo esc_attr((string) $roster_col_count); ?>" class="tav-empty"><?php esc_html_e('No creators found.', 'the-admin-vault'); ?></td>
                     </tr>
                 <?php
                 endif; ?>
@@ -384,7 +389,12 @@ if ($is_storytellers):
 
 <?php elseif ($is_add_teller || $is_edit_teller):
     $post_id = $is_edit_teller ? (int)$_GET['post_id'] : 'new_post';
-    $title = $is_edit_teller ? __('Edit Storyteller', 'the-admin-vault') : __('Add New Storyteller', 'the-admin-vault');
+    $title = $is_edit_teller ? __('Edit creator', 'the-admin-vault') : __('Add creator', 'the-admin-vault');
+    $can_view_full_roster = tav_user_can('vs_view_roster_full');
+    $can_promote_cleared  = tav_user_can('tav_promote_cleared');
+    $record_status_choices = $can_promote_cleared
+        ? ['candidate', 'screened', 'cleared_somewhere', 'flagged', 'rejected', 'archived']
+        : ['candidate', 'screened'];
     
     // Get existing data if editing
     $first_name = '';
@@ -396,6 +406,10 @@ if ($is_storytellers):
     $languages = [];
     $record_status = 'candidate';
     $contact_email = '';
+    $takes_sponsored_work = false;
+    $rate_range_low = '';
+    $rate_range_high = '';
+    $rate_as_of = '';
     $engaged_with = [];
     $internal_tag_ids = [];
     $date_added = '';
@@ -421,6 +435,12 @@ if ($is_storytellers):
         $languages = (array) (get_field('languages', $post_id) ?: []);
         $record_status = get_field('record_status', $post_id) ?: 'candidate';
         $contact_email = get_field('contact_email', $post_id) ?: get_field('private_contact', $post_id) ?: '';
+        $takes_sponsored_work = (bool) get_field('takes_sponsored_work', $post_id);
+        $rate_range_low = get_field('rate_range_low', $post_id);
+        $rate_range_low = ($rate_range_low === null || $rate_range_low === false) ? '' : (string) $rate_range_low;
+        $rate_range_high = get_field('rate_range_high', $post_id);
+        $rate_range_high = ($rate_range_high === null || $rate_range_high === false) ? '' : (string) $rate_range_high;
+        $rate_as_of = (string) (get_field('rate_as_of', $post_id) ?: '');
         $engaged_with = get_field('engaged_with', $post_id) ?: [];
         if (!is_array($engaged_with)) {
             $engaged_with = $engaged_with !== '' ? [(int) $engaged_with] : [];
@@ -447,54 +467,105 @@ if ($is_storytellers):
         $engagement_rate_view = tav_calculate_weighted_engagement_rate($platforms, 'view');
     }
 
-    $engagement_warnings = $is_edit_teller && $post_id !== 'new_post'
-        ? tav_get_platform_row_warnings($platforms)
+    $sticky = function_exists('tav_consume_storyteller_form_error') ? tav_consume_storyteller_form_error() : null;
+    $form_error = '';
+    if (is_array($sticky)) {
+        $form_error = (string) ($sticky['message'] ?? '');
+        $payload    = is_array($sticky['payload'] ?? null) ? $sticky['payload'] : [];
+        if ($payload) {
+            $first_name           = (string) ($payload['first_name'] ?? $first_name);
+            $last_name            = (string) ($payload['last_name'] ?? $last_name);
+            $bio                  = (string) ($payload['bio'] ?? $bio);
+            $country              = (string) ($payload['country'] ?? $country);
+            $city                 = (string) ($payload['city'] ?? $city);
+            $languages            = (array) ($payload['languages'] ?? $languages);
+            $record_status        = (string) ($payload['record_status'] ?? $record_status);
+            $contact_email        = (string) ($payload['contact_email'] ?? $contact_email);
+            $takes_sponsored_work = !empty($payload['takes_sponsored_work']);
+            $rate_range_low       = (string) ($payload['rate_range_low'] ?? $rate_range_low);
+            $rate_range_high      = (string) ($payload['rate_range_high'] ?? $rate_range_high);
+            $rate_as_of           = (string) ($payload['rate_as_of'] ?? $rate_as_of);
+            $engaged_with         = (array) ($payload['engaged_with'] ?? $engaged_with);
+            $date_added           = (string) ($payload['date_added'] ?? $date_added);
+            $profile_image_id     = (int) ($payload['profile_image'] ?? $profile_image_id);
+            $selected_niches      = (array) ($payload['niche'] ?? $selected_niches);
+            $internal_tag_ids     = (array) ($payload['internal_tags'] ?? $internal_tag_ids);
+            $platforms            = (array) ($payload['platforms'] ?? $platforms);
+            $sample_works         = (array) ($payload['sample_work'] ?? $sample_works);
+        }
+    } elseif (!empty($_GET['tav_form_error'])) {
+        $form_error = sanitize_text_field(wp_unslash($_GET['tav_form_error']));
+    }
+
+    if (empty($platforms)) {
+        $platforms = [tav_get_empty_platform_row()];
+    }
+    if (empty($sample_works)) {
+        $sample_works = [tav_get_empty_sample_row()];
+    }
+    if ($date_added === '' && !$is_edit_teller) {
+        $date_added = current_time('Y-m-d');
+    }
+
+    $engagement_warnings = ($is_edit_teller && $post_id !== 'new_post')
+        ? tav_get_platform_row_warnings(is_array($platforms) ? $platforms : [])
         : [];
-    $form_error = isset($_GET['tav_form_error']) ? sanitize_text_field(wp_unslash($_GET['tav_form_error'])) : '';
-    
-    // Get all niches for dropdown
+
     $all_niches = get_terms([
-        'taxonomy' => 'vs_niche',
+        'taxonomy'   => 'vs_niche',
         'hide_empty' => false,
     ]);
-
     $all_internal_tags = get_terms([
         'taxonomy'   => 'vs_internal_tag',
         'hide_empty' => false,
     ]);
-    
-    // Platform choices
-    $platform_choices = [
-        'instagram' => 'Instagram',
-        'tiktok' => 'TikTok',
-        'youtube' => 'YouTube',
-        'twitter' => 'X / Twitter',
-        'facebook' => 'Facebook',
-        'linkedin' => 'LinkedIn',
-        'website' => 'Website',
-        'other' => 'Other',
-    ];
+
+    $form_action = $is_edit_teller
+        ? tav_get_dashboard_view_url('edit-teller', ['post_id' => $post_id])
+        : tav_get_dashboard_view_url('add-teller');
+    $niche_choices = [];
+    if (!is_wp_error($all_niches)) {
+        foreach ($all_niches as $niche_term) {
+            $niche_choices[(string) $niche_term->term_id] = $niche_term->name;
+        }
+    }
+    $internal_choices = [];
+    if (!is_wp_error($all_internal_tags)) {
+        foreach ($all_internal_tags as $tag_term) {
+            $internal_choices[(string) $tag_term->term_id] = $tag_term->name;
+        }
+    }
+    $client_choices = [];
+    if ($can_view_full_roster) {
+        foreach (get_users(['role' => 'um_client', 'orderby' => 'display_name', 'order' => 'ASC']) as $client_user) {
+            $client_choices[(string) $client_user->ID] = $client_user->display_name . ' (' . $client_user->user_email . ')';
+        }
+    }
     ?>
-    
-    <!-- Back Link -->
+
     <a href="<?php echo esc_url(tav_get_dashboard_view_url('storytellers')); ?>" class="tav-back-link">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M10 12L6 8L10 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-        <?php esc_html_e('Back to Storytellers', 'the-admin-vault'); ?>
+        <?php esc_html_e('Back to roster', 'the-admin-vault'); ?>
     </a>
-    
-    <h1 class="tav-form-title"><?php echo esc_html($title); ?></h1>
+
+    <div class="tav-st-form-header">
+        <h1 class="tav-form-title"><?php echo esc_html($title); ?></h1>
+        <p class="tav-page-subtitle"><?php esc_html_e('Name, country, language, and at least one platform handle are required so this record can match briefs.', 'the-admin-vault'); ?></p>
+    </div>
+
     <div id="tav-dedup-banner" class="tav-form-notice tav-form-notice--warning" hidden></div>
+    <div id="tav-form-client-errors" class="tav-form-notice tav-form-notice--error" hidden></div>
 
     <?php if (!empty($_GET['saved'])): ?>
         <div class="tav-form-notice tav-form-notice--success">
-            <?php esc_html_e('Storyteller saved.', 'the-admin-vault'); ?>
+            <?php esc_html_e('Creator saved.', 'the-admin-vault'); ?>
         </div>
     <?php endif; ?>
 
     <?php if ($form_error !== ''): ?>
-        <div class="tav-form-notice tav-form-notice--error">
+        <div class="tav-form-notice tav-form-notice--error" role="alert">
             <strong><?php esc_html_e('Not saved:', 'the-admin-vault'); ?></strong>
             <?php echo esc_html($form_error); ?>
         </div>
@@ -511,468 +582,237 @@ if ($is_storytellers):
         </div>
     <?php endif; ?>
 
-    <div class="tav-storyteller-form-panel">
-        <form id="tav-storyteller-form" method="post" enctype="multipart/form-data">
+    <div class="tav-storyteller-form-panel tav-st-form">
+        <form id="tav-storyteller-form" class="tav-st-form-el" method="post" action="<?php echo esc_url($form_action); ?>" enctype="multipart/form-data" novalidate>
             <?php wp_nonce_field('tav_save_storyteller', 'tav_storyteller_nonce'); ?>
             <input type="hidden" name="tav_action" value="save_storyteller">
-            <input type="hidden" name="post_id" value="<?php echo esc_attr($is_edit_teller ? $post_id : ''); ?>">
-            
-            <!-- Name Fields -->
-            <div class="tav-form-row tav-form-row--2col">
-                <div class="tav-form-group">
-                    <label for="first_name"><?php esc_html_e('First Name', 'the-admin-vault'); ?></label>
-                    <input type="text" id="first_name" name="first_name" value="<?php echo esc_attr($first_name); ?>" placeholder="<?php esc_attr_e('First Name...', 'the-admin-vault'); ?>">
+            <input type="hidden" name="view" value="<?php echo esc_attr($is_edit_teller ? 'edit-teller' : 'add-teller'); ?>">
+            <input type="hidden" name="post_id" value="<?php echo esc_attr($is_edit_teller ? (string) $post_id : ''); ?>">
+
+            <section class="tav-st-section">
+                <header class="tav-cb-panel-head">
+                    <h2 class="tav-cb-panel-title"><?php esc_html_e('Identity', 'the-admin-vault'); ?></h2>
+                    <p class="tav-cb-panel-desc"><?php esc_html_e('Who this person is on the roster.', 'the-admin-vault'); ?></p>
+                </header>
+                <div class="tav-form-row tav-form-row--2col">
+                    <div class="tav-form-group">
+                        <label for="first_name"><?php esc_html_e('First name', 'the-admin-vault'); ?> <span class="tav-cb-req">*</span></label>
+                        <input type="text" id="first_name" name="first_name" value="<?php echo esc_attr($first_name); ?>" required autocomplete="given-name">
+                    </div>
+                    <div class="tav-form-group">
+                        <label for="last_name"><?php esc_html_e('Last name', 'the-admin-vault'); ?></label>
+                        <input type="text" id="last_name" name="last_name" value="<?php echo esc_attr($last_name); ?>" autocomplete="family-name">
+                    </div>
                 </div>
                 <div class="tav-form-group">
-                    <label for="last_name"><?php esc_html_e('Last Name', 'the-admin-vault'); ?></label>
-                    <input type="text" id="last_name" name="last_name" value="<?php echo esc_attr($last_name); ?>" placeholder="<?php esc_attr_e('Last Name...', 'the-admin-vault'); ?>">
+                    <label><?php esc_html_e('Profile image', 'the-admin-vault'); ?> <span class="tav-cb-optional"><?php esc_html_e('(optional)', 'the-admin-vault'); ?></span></label>
+                    <div class="tav-upload-zone" id="profile-image-zone">
+                        <input type="hidden" name="profile_image" id="profile_image" value="<?php echo esc_attr((string) $profile_image_id); ?>">
+                        <div class="tav-upload-preview" id="profile-image-preview" style="<?php echo $profile_image_id ? '' : 'display:none;'; ?>">
+                            <?php if ($profile_image_id): ?>
+                                <?php echo wp_get_attachment_image((int) $profile_image_id, 'thumbnail'); ?>
+                            <?php endif; ?>
+                            <button type="button" class="tav-upload-remove" id="remove-profile-image">&times;</button>
+                        </div>
+                        <div class="tav-upload-placeholder" id="profile-image-placeholder" style="<?php echo $profile_image_id ? 'display:none;' : ''; ?>">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M21 15V19C21 19.5304 20.7893 20.0391 20.4142 20.4142C20.0391 20.7893 19.5304 21 19 21H5C4.46957 21 3.96086 20.7893 3.58579 20.4142C3.21071 20.0391 3 19.5304 3 19V15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                <path d="M17 8L12 3L7 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                <path d="M12 3V15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                            <span class="tav-upload-text"><?php esc_html_e('Click to upload a photo', 'the-admin-vault'); ?></span>
+                            <span class="tav-upload-hint"><?php esc_html_e('PNG or JPG. Optional — you can add this later.', 'the-admin-vault'); ?></span>
+                        </div>
+                    </div>
                 </div>
-            </div>
-            
-            <!-- Profile Image -->
-            <div class="tav-form-group">
-                <label><?php esc_html_e('Profile Image', 'the-admin-vault'); ?></label>
-                <div class="tav-upload-zone" id="profile-image-zone">
-                    <input type="hidden" name="profile_image" id="profile_image" value="<?php echo esc_attr($profile_image_id); ?>">
-                    <div class="tav-upload-preview" id="profile-image-preview" style="<?php echo $profile_image_id ? '' : 'display:none;'; ?>">
-                        <?php if ($profile_image_id): ?>
-                            <?php echo wp_get_attachment_image($profile_image_id, 'thumbnail'); ?>
+                <div class="tav-form-group">
+                    <label for="bio"><?php esc_html_e('Bio', 'the-admin-vault'); ?> <span class="tav-cb-optional"><?php esc_html_e('(optional)', 'the-admin-vault'); ?></span></label>
+                    <textarea id="bio" name="bio" rows="3" placeholder="<?php esc_attr_e('Short creator bio for the clearance record…', 'the-admin-vault'); ?>"><?php echo esc_textarea($bio); ?></textarea>
+                </div>
+            </section>
+
+            <section class="tav-st-section">
+                <header class="tav-cb-panel-head">
+                    <h2 class="tav-cb-panel-title"><?php esc_html_e('Location and language', 'the-admin-vault'); ?></h2>
+                    <p class="tav-cb-panel-desc"><?php esc_html_e('Used to auto-match this creator onto briefs.', 'the-admin-vault'); ?></p>
+                </header>
+                <div class="tav-form-row tav-form-row--3col">
+                    <div class="tav-form-group">
+                        <label for="country"><?php esc_html_e('Country', 'the-admin-vault'); ?> <span class="tav-cb-req">*</span></label>
+                        <select id="country" name="country" required>
+                            <option value=""><?php esc_html_e('Select country…', 'the-admin-vault'); ?></option>
+                            <?php foreach (tav_get_country_choices() as $code => $label): ?>
+                                <option value="<?php echo esc_attr($code); ?>" <?php selected($country, $code); ?>><?php echo esc_html($label); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="tav-form-group">
+                        <label for="city"><?php esc_html_e('City', 'the-admin-vault'); ?> <span class="tav-cb-optional"><?php esc_html_e('(optional)', 'the-admin-vault'); ?></span></label>
+                        <input type="text" id="city" name="city" value="<?php echo esc_attr($city); ?>">
+                    </div>
+                    <div class="tav-form-group">
+                        <label for="record_status"><?php esc_html_e('Record status', 'the-admin-vault'); ?></label>
+                        <?php if (in_array($record_status, $record_status_choices, true)) : ?>
+                        <select id="record_status" name="record_status">
+                            <?php foreach ($record_status_choices as $status_opt): ?>
+                                <option value="<?php echo esc_attr($status_opt); ?>" <?php selected($record_status, $status_opt); ?>><?php echo esc_html(ucwords(str_replace('_', ' ', $status_opt))); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <?php else : ?>
+                        <input type="text" value="<?php echo esc_attr(ucwords(str_replace('_', ' ', $record_status))); ?>" readonly>
+                        <input type="hidden" name="record_status" value="<?php echo esc_attr($record_status); ?>">
                         <?php endif; ?>
-                        <button type="button" class="tav-upload-remove" id="remove-profile-image">&times;</button>
-                    </div>
-                    <div class="tav-upload-placeholder" id="profile-image-placeholder" style="<?php echo $profile_image_id ? 'display:none;' : ''; ?>">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M21 15V19C21 19.5304 20.7893 20.0391 20.4142 20.4142C20.0391 20.7893 19.5304 21 19 21H5C4.46957 21 3.96086 20.7893 3.58579 20.4142C3.21071 20.0391 3 19.5304 3 19V15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                            <path d="M17 8L12 3L7 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                            <path d="M12 3V15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
-                        <span class="tav-upload-text"><?php esc_html_e('Click to upload and attach files', 'the-admin-vault'); ?></span>
-                        <span class="tav-upload-hint"><?php esc_html_e('PNG, JPG (max. 800×400px)', 'the-admin-vault'); ?></span>
                     </div>
                 </div>
-            </div>
-            
-            <!-- Bio -->
-            <div class="tav-form-group">
-                <label for="bio"><?php esc_html_e('Bio', 'the-admin-vault'); ?></label>
-                <textarea id="bio" name="bio" rows="4" placeholder="<?php esc_attr_e('Placeholder text here...', 'the-admin-vault'); ?>"><?php echo esc_textarea($bio); ?></textarea>
-            </div>
-            
-            <!-- Geography + Record Status -->
-            <div class="tav-form-row tav-form-row--3col">
                 <div class="tav-form-group">
-                    <label for="country"><?php esc_html_e('Country', 'the-admin-vault'); ?></label>
-                    <select id="country" name="country">
-                        <option value=""><?php esc_html_e('Select country...', 'the-admin-vault'); ?></option>
-                        <?php foreach (tav_get_country_choices() as $code => $label): ?>
-                            <option value="<?php echo esc_attr($code); ?>" <?php selected($country, $code); ?>><?php echo esc_html($label); ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <span class="tav-cb-field-label"><?php esc_html_e('Languages', 'the-admin-vault'); ?> <span class="tav-cb-req">*</span></span>
+                    <?php tav_render_choice_chips('languages[]', tav_get_language_choices(), $languages); ?>
                 </div>
+                <?php if ($location && !$country): ?>
                 <div class="tav-form-group">
-                    <label for="city"><?php esc_html_e('City', 'the-admin-vault'); ?></label>
-                    <input type="text" id="city" name="city" value="<?php echo esc_attr($city); ?>" placeholder="<?php esc_attr_e('City...', 'the-admin-vault'); ?>">
+                    <label><?php esc_html_e('Legacy location', 'the-admin-vault'); ?></label>
+                    <input type="text" name="location" value="<?php echo esc_attr($location); ?>" readonly>
                 </div>
-                <div class="tav-form-group">
-                    <label for="record_status"><?php esc_html_e('Record Status', 'the-admin-vault'); ?></label>
-                    <select id="record_status" name="record_status">
-                        <?php foreach (['candidate', 'screened', 'cleared_somewhere', 'flagged', 'rejected', 'archived'] as $status_opt): ?>
-                            <option value="<?php echo esc_attr($status_opt); ?>" <?php selected($record_status, $status_opt); ?>><?php echo esc_html(ucwords(str_replace('_', ' ', $status_opt))); ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-            </div>
-            <div class="tav-form-group">
-                <label for="languages"><?php esc_html_e('Languages', 'the-admin-vault'); ?></label>
-                <select id="languages" name="languages[]" multiple size="5">
-                    <?php foreach (tav_get_language_choices() as $code => $label): ?>
-                        <option value="<?php echo esc_attr($code); ?>" <?php selected(in_array($code, $languages, true)); ?>><?php echo esc_html($label); ?></option>
-                    <?php endforeach; ?>
-                </select>
-                <p class="description"><?php esc_html_e('Hold Ctrl / Cmd to select more than one.', 'the-admin-vault'); ?></p>
-            </div>
+                <?php endif; ?>
+            </section>
 
-            <?php if ($location && !$country): ?>
-            <div class="tav-form-group">
-                <label><?php esc_html_e('Legacy Location', 'the-admin-vault'); ?></label>
-                <input type="text" name="location" value="<?php echo esc_attr($location); ?>" readonly>
-            </div>
-            <?php endif; ?>
+            <section class="tav-st-section">
+                <header class="tav-cb-panel-head">
+                    <h2 class="tav-cb-panel-title"><?php esc_html_e('Contact and rates', 'the-admin-vault'); ?></h2>
+                    <p class="tav-cb-panel-desc"><?php esc_html_e('How to reach them, and what they typically charge.', 'the-admin-vault'); ?></p>
+                </header>
+                <div class="tav-form-row tav-form-row--2col">
+                    <div class="tav-form-group">
+                        <label for="contact_email"><?php esc_html_e('Contact email', 'the-admin-vault'); ?> <span class="tav-cb-optional"><?php esc_html_e('(optional)', 'the-admin-vault'); ?></span></label>
+                        <input type="email" id="contact_email" name="contact_email" value="<?php echo esc_attr($contact_email); ?>" autocomplete="email">
+                    </div>
+                    <div class="tav-form-group">
+                        <span class="tav-cb-field-label"><?php esc_html_e('Commercial', 'the-admin-vault'); ?></span>
+                        <label class="tav-st-toggle">
+                            <input type="checkbox" id="takes_sponsored_work" name="takes_sponsored_work" value="1" <?php checked($takes_sponsored_work); ?>>
+                            <span><?php esc_html_e('Takes sponsored work', 'the-admin-vault'); ?></span>
+                        </label>
+                    </div>
+                </div>
+                <div class="tav-form-row tav-form-row--3col">
+                    <div class="tav-form-group">
+                        <label for="rate_range_low"><?php esc_html_e('Rate low (USD)', 'the-admin-vault'); ?></label>
+                        <input type="number" min="0" step="1" id="rate_range_low" name="rate_range_low" value="<?php echo esc_attr($rate_range_low); ?>">
+                    </div>
+                    <div class="tav-form-group">
+                        <label for="rate_range_high"><?php esc_html_e('Rate high (USD)', 'the-admin-vault'); ?></label>
+                        <input type="number" min="0" step="1" id="rate_range_high" name="rate_range_high" value="<?php echo esc_attr($rate_range_high); ?>">
+                    </div>
+                    <div class="tav-form-group">
+                        <label for="rate_as_of"><?php esc_html_e('Rate as of', 'the-admin-vault'); ?></label>
+                        <input type="date" id="rate_as_of" name="rate_as_of" value="<?php echo esc_attr($rate_as_of); ?>">
+                    </div>
+                </div>
+            </section>
 
-            <div class="tav-form-row tav-form-row--2col">
-                <div class="tav-form-group">
-                    <label for="contact_email"><?php esc_html_e('Contact Email', 'the-admin-vault'); ?></label>
-                    <input type="email" id="contact_email" name="contact_email" value="<?php echo esc_attr($contact_email); ?>">
-                </div>
-                <div class="tav-form-group">
-                    <label for="engaged_with"><?php esc_html_e('Engaged With (clients)', 'the-admin-vault'); ?></label>
-                    <?php
-                    $engaged_ids = is_array($engaged_with) ? array_map('intval', $engaged_with) : [];
-                    $clients     = get_users(['role' => 'um_client', 'orderby' => 'display_name', 'order' => 'ASC']);
-                    ?>
-                    <select id="engaged_with" name="engaged_with[]" multiple size="4" class="tav-input-block">
-                        <?php foreach ($clients as $client_user) : ?>
-                            <option value="<?php echo esc_attr((string) $client_user->ID); ?>" <?php selected(in_array((int) $client_user->ID, $engaged_ids, true)); ?>>
-                                <?php echo esc_html($client_user->display_name . ' (' . $client_user->user_email . ')'); ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-            </div>
-            
-            <!-- Platforms -->
-            <div class="tav-form-group">
-                <label><?php esc_html_e('Platforms', 'the-admin-vault'); ?></label>
-                <p class="tav-field-hint">
-                    <?php esc_html_e('Engagement is accepted up to 25%, warned above 15% and rejected above 40%. Record the figures date and denominator so rates are never averaged across different bases.', 'the-admin-vault'); ?>
-                </p>
+            <section class="tav-st-section">
+                <header class="tav-cb-panel-head">
+                    <h2 class="tav-cb-panel-title"><?php esc_html_e('Platforms', 'the-admin-vault'); ?></h2>
+                    <p class="tav-cb-panel-desc"><?php esc_html_e('At least one network + handle. Engagement above 15% is flagged; above 40% is rejected. Figures date defaults to today.', 'the-admin-vault'); ?></p>
+                </header>
                 <div id="platforms-container">
-                    <?php 
-                    if (empty($platforms)) {
-                        $platforms = [['platform_name' => '', 'handle' => '', 'follower_count' => '', 'profile_url' => '', 'engagement_rate' => '']];
-                    }
-                    foreach ($platforms as $index => $platform): 
-                    ?>
-                    <div class="tav-repeater-row tav-platform-row" data-index="<?php echo $index; ?>">
-                        <div class="tav-form-row tav-form-row--5col">
-                            <div class="tav-form-group">
-                                <select name="platforms[<?php echo $index; ?>][platform_name]">
-                                    <option value=""><?php esc_html_e('Select platform', 'the-admin-vault'); ?></option>
-                                    <?php foreach ($platform_choices as $val => $label): ?>
-                                        <option value="<?php echo esc_attr($val); ?>" <?php selected($platform['platform_name'] ?? '', $val); ?>><?php echo esc_html($label); ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                            <div class="tav-form-group">
-                                <input type="text" name="platforms[<?php echo $index; ?>][handle]" value="<?php echo esc_attr($platform['handle'] ?? ''); ?>" placeholder="<?php esc_attr_e('Handle...', 'the-admin-vault'); ?>">
-                            </div>
-                            <div class="tav-form-group">
-                                <input type="number" name="platforms[<?php echo $index; ?>][follower_count]" value="<?php echo esc_attr($platform['follower_count'] ?? ''); ?>" placeholder="<?php esc_attr_e('Followers...', 'the-admin-vault'); ?>">
-                            </div>
-                            <div class="tav-form-group">
-                                <input type="number" step="0.01" min="0" max="40" name="platforms[<?php echo $index; ?>][engagement_rate]" value="<?php echo esc_attr($platform['engagement_rate'] ?? ''); ?>" placeholder="<?php esc_attr_e('Eng. %...', 'the-admin-vault'); ?>" class="tav-engagement-input">
-                            </div>
-                            <div class="tav-form-group">
-                                <input type="url" name="platforms[<?php echo $index; ?>][profile_url]" value="<?php echo esc_attr($platform['profile_url'] ?? ''); ?>" placeholder="<?php esc_attr_e('Profile URL...', 'the-admin-vault'); ?>">
-                            </div>
-                        </div>
-                        <div class="tav-form-row tav-form-row--4col tav-platform-row-meta">
-                            <div class="tav-form-group">
-                                <label class="tav-sublabel"><?php esc_html_e('Figures as of', 'the-admin-vault'); ?></label>
-                                <input type="date" name="platforms[<?php echo $index; ?>][figures_as_of]" value="<?php echo esc_attr($platform['figures_as_of'] ?? ''); ?>">
-                            </div>
-                            <div class="tav-form-group">
-                                <label class="tav-sublabel"><?php esc_html_e('Denominator', 'the-admin-vault'); ?></label>
-                                <select name="platforms[<?php echo $index; ?>][denominator_type]">
-                                    <?php foreach (tav_get_denominator_type_choices() as $val => $label): ?>
-                                        <option value="<?php echo esc_attr($val); ?>" <?php selected($platform['denominator_type'] ?? 'follower', $val); ?>><?php echo esc_html($label); ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                            <div class="tav-form-group">
-                                <label class="tav-sublabel"><?php esc_html_e('Sample size', 'the-admin-vault'); ?></label>
-                                <input type="number" min="1" name="platforms[<?php echo $index; ?>][sample_size]" value="<?php echo esc_attr($platform['sample_size'] ?? 12); ?>" placeholder="12">
-                            </div>
-                            <div class="tav-form-group">
-                                <label class="tav-sublabel"><?php esc_html_e('Normalized handle', 'the-admin-vault'); ?></label>
-                                <input type="text" value="<?php echo esc_attr($platform['normalized_handle'] ?? ''); ?>" readonly class="tav-input-readonly" placeholder="<?php esc_attr_e('Set on save', 'the-admin-vault'); ?>">
-                            </div>
-                        </div>
-                        <?php if ($index > 0): ?>
-                        <button type="button" class="tav-repeater-remove" onclick="this.closest('.tav-repeater-row').remove();">&times;</button>
-                        <?php endif; ?>
-                    </div>
+                    <?php foreach ($platforms as $index => $platform): ?>
+                        <?php tav_render_storyteller_platform_row((int) $index, is_array($platform) ? $platform : tav_get_empty_platform_row(), (int) $index > 0); ?>
                     <?php endforeach; ?>
                 </div>
                 <button type="button" class="tav-add-row-btn" id="add-platform">
                     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path d="M6 1V11M1 6H11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
                     </svg>
-                    <?php esc_html_e('Add Another Platform', 'the-admin-vault'); ?>
+                    <?php esc_html_e('Add another platform', 'the-admin-vault'); ?>
                 </button>
-            </div>
-            
-            <!-- Average Engagement Rate (calculated, read-only) -->
-            <div class="tav-form-row tav-form-row--2col">
-                <div class="tav-form-group">
-                    <label for="engagement_rate"><?php esc_html_e('Average Engagement Rate (follower-based)', 'the-admin-vault'); ?></label>
-                    <input type="text" id="engagement_rate" value="<?php echo esc_attr($engagement_rate > 0 ? $engagement_rate . '%' : '—'); ?>" readonly class="tav-input-readonly">
-                    <p class="tav-field-hint"><?php esc_html_e('Follower-weighted across follower-based platform rows.', 'the-admin-vault'); ?></p>
-                </div>
-                <div class="tav-form-group">
-                    <label for="engagement_rate_view"><?php esc_html_e('Average Engagement Rate (view-based)', 'the-admin-vault'); ?></label>
-                    <input type="text" id="engagement_rate_view" value="<?php echo esc_attr($engagement_rate_view > 0 ? $engagement_rate_view . '%' : '—'); ?>" readonly class="tav-input-readonly">
-                    <p class="tav-field-hint"><?php esc_html_e('Kept separate — view-based rates are never averaged with follower-based ones.', 'the-admin-vault'); ?></p>
-                </div>
-            </div>
-            
-            <!-- Niche -->
-            <div class="tav-form-group">
-                <label for="niche"><?php esc_html_e('Niche', 'the-admin-vault'); ?></label>
-                <select id="niche" name="niche[]" multiple class="tav-select-multiple">
-                    <option value="" disabled><?php esc_html_e('Select a niche', 'the-admin-vault'); ?></option>
-                    <?php if (!is_wp_error($all_niches)): foreach ($all_niches as $niche): ?>
-                        <option value="<?php echo esc_attr($niche->term_id); ?>" <?php echo in_array($niche->term_id, $selected_niches) ? 'selected' : ''; ?>>
-                            <?php echo esc_html($niche->name); ?>
-                        </option>
-                    <?php endforeach; endif; ?>
-                </select>
-            </div>
-            
-            <!-- Sample Work -->
-            <div class="tav-form-group">
-                <label><?php esc_html_e('Sample Work', 'the-admin-vault'); ?></label>
-                <div id="sample-work-container">
-                    <?php 
-                    if (empty($sample_works)) {
-                        $sample_works = [['content_title' => '', 'platform' => '', 'view_count' => '', 'url' => '']];
-                    }
-                    foreach ($sample_works as $index => $sample): 
-                    ?>
-                    <div class="tav-repeater-row tav-sample-row" data-index="<?php echo $index; ?>">
-                        <div class="tav-form-row tav-form-row--4col">
-                            <div class="tav-form-group">
-                                <input type="text" name="sample_work[<?php echo $index; ?>][content_title]" value="<?php echo esc_attr($sample['content_title'] ?? ''); ?>" placeholder="<?php esc_attr_e('Content title...', 'the-admin-vault'); ?>">
-                            </div>
-                            <div class="tav-form-group">
-                                <select name="sample_work[<?php echo $index; ?>][platform]">
-                                    <option value=""><?php esc_html_e('Platform', 'the-admin-vault'); ?></option>
-                                    <?php foreach ($platform_choices as $val => $label): ?>
-                                        <option value="<?php echo esc_attr($val); ?>" <?php selected($sample['platform'] ?? '', $val); ?>><?php echo esc_html($label); ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                            <div class="tav-form-group">
-                                <input type="number" name="sample_work[<?php echo $index; ?>][view_count]" value="<?php echo esc_attr($sample['view_count'] ?? ''); ?>" placeholder="<?php esc_attr_e('View count...', 'the-admin-vault'); ?>">
-                            </div>
-                            <div class="tav-form-group">
-                                <input type="url" name="sample_work[<?php echo $index; ?>][url]" value="<?php echo esc_attr($sample['url'] ?? ''); ?>" placeholder="<?php esc_attr_e('URL...', 'the-admin-vault'); ?>">
-                            </div>
-                        </div>
-                        <?php if ($index > 0): ?>
-                        <button type="button" class="tav-repeater-remove" onclick="this.closest('.tav-repeater-row').remove();">&times;</button>
-                        <?php endif; ?>
+                <template id="tav-platform-row-template">
+                    <?php tav_render_storyteller_platform_row(9999, tav_get_empty_platform_row(), true); ?>
+                </template>
+                <div class="tav-form-row tav-form-row--2col tav-st-averages">
+                    <div class="tav-form-group">
+                        <label for="engagement_rate"><?php esc_html_e('Avg engagement (follower-based)', 'the-admin-vault'); ?></label>
+                        <input type="text" id="engagement_rate" value="<?php echo esc_attr($engagement_rate > 0 ? $engagement_rate . '%' : '—'); ?>" readonly class="tav-input-readonly">
                     </div>
+                    <div class="tav-form-group">
+                        <label for="engagement_rate_view"><?php esc_html_e('Avg engagement (view-based)', 'the-admin-vault'); ?></label>
+                        <input type="text" id="engagement_rate_view" value="<?php echo esc_attr($engagement_rate_view > 0 ? $engagement_rate_view . '%' : '—'); ?>" readonly class="tav-input-readonly">
+                    </div>
+                </div>
+            </section>
+
+            <section class="tav-st-section">
+                <header class="tav-cb-panel-head">
+                    <h2 class="tav-cb-panel-title"><?php esc_html_e('Niches', 'the-admin-vault'); ?></h2>
+                    <p class="tav-cb-panel-desc"><?php esc_html_e('Select every subject area this creator covers.', 'the-admin-vault'); ?></p>
+                </header>
+                <div class="tav-form-group">
+                    <?php if ($niche_choices === []) : ?>
+                        <p class="tav-text-muted"><?php esc_html_e('No niches configured yet.', 'the-admin-vault'); ?></p>
+                    <?php else : ?>
+                        <?php tav_render_choice_chips('niche[]', $niche_choices, array_map('strval', $selected_niches)); ?>
+                    <?php endif; ?>
+                </div>
+            </section>
+
+            <section class="tav-st-section">
+                <header class="tav-cb-panel-head">
+                    <h2 class="tav-cb-panel-title"><?php esc_html_e('Sample work', 'the-admin-vault'); ?> <span class="tav-cb-optional"><?php esc_html_e('(optional)', 'the-admin-vault'); ?></span></h2>
+                    <p class="tav-cb-panel-desc"><?php esc_html_e('Links the client can review at ranking. Leave blank if you do not have them yet.', 'the-admin-vault'); ?></p>
+                </header>
+                <div id="sample-work-container">
+                    <?php foreach ($sample_works as $index => $sample): ?>
+                        <?php tav_render_storyteller_sample_row((int) $index, is_array($sample) ? $sample : tav_get_empty_sample_row(), (int) $index > 0); ?>
                     <?php endforeach; ?>
                 </div>
                 <button type="button" class="tav-add-row-btn" id="add-sample-work">
                     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path d="M6 1V11M1 6H11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
                     </svg>
-                    <?php esc_html_e('Add Another Work', 'the-admin-vault'); ?>
+                    <?php esc_html_e('Add another work', 'the-admin-vault'); ?>
                 </button>
-            </div>
-            
-            <!-- Date Added -->
-            <div class="tav-form-group">
-                <label for="date_added"><?php esc_html_e('Date Added', 'the-admin-vault'); ?></label>
-                <input type="date" id="date_added" name="date_added" value="<?php echo esc_attr($date_added); ?>" placeholder="<?php esc_attr_e('Date', 'the-admin-vault'); ?>">
-            </div>
-            
-            <!-- Internal Tags -->
-            <div class="tav-form-group">
-                <label for="internal_tags"><?php esc_html_e('Internal Tags', 'the-admin-vault'); ?></label>
-                <select id="internal_tags" name="internal_tags[]" multiple size="4">
-                    <?php if (!is_wp_error($all_internal_tags)) : foreach ($all_internal_tags as $tag): ?>
-                        <option value="<?php echo esc_attr($tag->term_id); ?>" <?php echo in_array($tag->term_id, $internal_tag_ids, true) ? 'selected' : ''; ?>><?php echo esc_html($tag->name); ?></option>
-                    <?php endforeach; endif; ?>
-                </select>
-            </div>
-            
-            <!-- Form Actions -->
-            <div class="tav-form-actions">
+                <template id="tav-sample-row-template">
+                    <?php tav_render_storyteller_sample_row(9999, tav_get_empty_sample_row(), true); ?>
+                </template>
+            </section>
+
+            <section class="tav-st-section">
+                <header class="tav-cb-panel-head">
+                    <h2 class="tav-cb-panel-title"><?php esc_html_e('Record details', 'the-admin-vault'); ?></h2>
+                    <p class="tav-cb-panel-desc"><?php esc_html_e('Internal metadata. Not shown to the client at ranking.', 'the-admin-vault'); ?></p>
+                </header>
+                <div class="tav-form-group">
+                    <label for="date_added"><?php esc_html_e('Date added', 'the-admin-vault'); ?></label>
+                    <input type="date" id="date_added" name="date_added" value="<?php echo esc_attr($date_added); ?>">
+                </div>
+                <?php if ($can_view_full_roster) : ?>
+                <div class="tav-form-group">
+                    <span class="tav-cb-field-label"><?php esc_html_e('Internal tags', 'the-admin-vault'); ?></span>
+                    <?php if ($internal_choices === []) : ?>
+                        <p class="tav-text-muted"><?php esc_html_e('No internal tags yet.', 'the-admin-vault'); ?></p>
+                    <?php else : ?>
+                        <?php tav_render_choice_chips('internal_tags[]', $internal_choices, array_map('strval', $internal_tag_ids)); ?>
+                    <?php endif; ?>
+                </div>
+                <div class="tav-form-group">
+                    <span class="tav-cb-field-label"><?php esc_html_e('Engaged with (clients)', 'the-admin-vault'); ?></span>
+                    <?php if ($client_choices === []) : ?>
+                        <p class="tav-text-muted"><?php esc_html_e('No client accounts yet.', 'the-admin-vault'); ?></p>
+                    <?php else : ?>
+                        <?php tav_render_choice_chips('engaged_with[]', $client_choices, array_map('strval', is_array($engaged_with) ? $engaged_with : [])); ?>
+                    <?php endif; ?>
+                </div>
+                <?php endif; ?>
+            </section>
+
+            <div class="tav-form-actions tav-st-form-actions">
                 <a href="<?php echo esc_url(tav_get_dashboard_view_url('storytellers')); ?>" class="tav-btn-cancel">
                     <?php esc_html_e('Cancel', 'the-admin-vault'); ?>
                 </a>
-                <button type="submit" class="tav-btn-submit">
-                    <?php echo $is_edit_teller ? esc_html__('Update Storyteller', 'the-admin-vault') : esc_html__('Add Storyteller', 'the-admin-vault'); ?>
+                <button type="submit" class="tav-btn-submit" id="tav-storyteller-submit">
+                    <?php echo $is_edit_teller ? esc_html__('Update creator', 'the-admin-vault') : esc_html__('Add creator', 'the-admin-vault'); ?>
                 </button>
             </div>
         </form>
     </div>
-    
-    <script>
-    jQuery(document).ready(function($) {
-        // Platform choices template
-        var platformChoices = <?php echo json_encode($platform_choices); ?>;
-        
-        // Add Platform Row
-        var denominatorChoices = <?php echo json_encode(tav_get_denominator_type_choices()); ?>;
-        var platformIndex = <?php echo count($platforms); ?>;
-        $('#add-platform').on('click', function() {
-            var optionsHtml = '<option value=""><?php esc_html_e('Select platform', 'the-admin-vault'); ?></option>';
-            $.each(platformChoices, function(val, label) {
-                optionsHtml += '<option value="' + val + '">' + label + '</option>';
-            });
-
-            var denominatorHtml = '';
-            $.each(denominatorChoices, function(val, label) {
-                denominatorHtml += '<option value="' + val + '">' + label + '</option>';
-            });
-
-            var html = '<div class="tav-repeater-row tav-platform-row" data-index="' + platformIndex + '">' +
-                '<div class="tav-form-row tav-form-row--5col">' +
-                    '<div class="tav-form-group"><select name="platforms[' + platformIndex + '][platform_name]">' + optionsHtml + '</select></div>' +
-                    '<div class="tav-form-group"><input type="text" name="platforms[' + platformIndex + '][handle]" placeholder="<?php esc_attr_e('Handle...', 'the-admin-vault'); ?>"></div>' +
-                    '<div class="tav-form-group"><input type="number" name="platforms[' + platformIndex + '][follower_count]" placeholder="<?php esc_attr_e('Followers...', 'the-admin-vault'); ?>"></div>' +
-                    '<div class="tav-form-group"><input type="number" step="0.01" min="0" max="40" class="tav-engagement-input" name="platforms[' + platformIndex + '][engagement_rate]" placeholder="<?php esc_attr_e('Eng. %...', 'the-admin-vault'); ?>"></div>' +
-                    '<div class="tav-form-group"><input type="url" name="platforms[' + platformIndex + '][profile_url]" placeholder="<?php esc_attr_e('Profile URL...', 'the-admin-vault'); ?>"></div>' +
-                '</div>' +
-                '<div class="tav-form-row tav-form-row--4col tav-platform-row-meta">' +
-                    '<div class="tav-form-group"><label class="tav-sublabel"><?php esc_html_e('Figures as of', 'the-admin-vault'); ?></label><input type="date" name="platforms[' + platformIndex + '][figures_as_of]"></div>' +
-                    '<div class="tav-form-group"><label class="tav-sublabel"><?php esc_html_e('Denominator', 'the-admin-vault'); ?></label><select name="platforms[' + platformIndex + '][denominator_type]">' + denominatorHtml + '</select></div>' +
-                    '<div class="tav-form-group"><label class="tav-sublabel"><?php esc_html_e('Sample size', 'the-admin-vault'); ?></label><input type="number" min="1" name="platforms[' + platformIndex + '][sample_size]" value="12"></div>' +
-                    '<div class="tav-form-group"><label class="tav-sublabel"><?php esc_html_e('Normalized handle', 'the-admin-vault'); ?></label><input type="text" readonly class="tav-input-readonly" placeholder="<?php esc_attr_e('Set on save', 'the-admin-vault'); ?>"></div>' +
-                '</div>' +
-                '<button type="button" class="tav-repeater-remove" onclick="this.closest(\'.tav-repeater-row\').remove();">&times;</button>' +
-            '</div>';
-            $('#platforms-container').append(html);
-            platformIndex++;
-        });
-
-        function tavShowDedup(html) {
-            var $b = $('#tav-dedup-banner');
-            if (!html) {
-                $b.prop('hidden', true).empty();
-                return;
-            }
-            $b.html(html).prop('hidden', false);
-        }
-
-        function tavLookupHandle($row) {
-            if (typeof tavData === 'undefined') {
-                return;
-            }
-            var platform = $row.find('select[name*="[platform_name]"]').val();
-            var handle = $row.find('input[name*="[handle]"]').val();
-            if (!platform || !handle) {
-                return;
-            }
-            $.post(tavData.ajaxurl, {
-                action: 'tav_lookup_platform_handle',
-                nonce: tavData.nonce,
-                platform: platform,
-                handle: handle,
-                exclude: $('input[name="post_id"]').val() || 0
-            }, function (res) {
-                if (!res || !res.success || !res.data || !res.data.match) {
-                    return;
-                }
-                var m = res.data.match;
-                tavShowDedup(
-                    '<strong><?php echo esc_js(__('This handle already exists.', 'the-admin-vault')); ?></strong> ' +
-                    '<?php echo esc_js(__('Open the existing record instead of creating a duplicate:', 'the-admin-vault')); ?> ' +
-                    '<a href="' + m.url + '">' + m.title + '</a>'
-                );
-            });
-        }
-
-        $('#platforms-container').on('blur', 'input[name*="[handle]"]', function () {
-            tavLookupHandle($(this).closest('.tav-platform-row'));
-        });
-        $('#platforms-container').on('change', 'select[name*="[platform_name]"]', function () {
-            tavLookupHandle($(this).closest('.tav-platform-row'));
-        });
-
-        var nameTimer;
-        function tavLookupName() {
-            if (typeof tavData === 'undefined') {
-                return;
-            }
-            clearTimeout(nameTimer);
-            nameTimer = setTimeout(function () {
-                $.post(tavData.ajaxurl, {
-                    action: 'tav_lookup_creator_name',
-                    nonce: tavData.nonce,
-                    first_name: $('#first_name').val(),
-                    last_name: $('#last_name').val(),
-                    exclude: $('input[name="post_id"]').val() || 0
-                }, function (res) {
-                    if (!res || !res.success || !res.data || !res.data.matches || !res.data.matches.length) {
-                        return;
-                    }
-                    var links = res.data.matches.map(function (m) {
-                        return '<a href="' + m.url + '">' + m.title + '</a>';
-                    }).join(', ');
-                    tavShowDedup(
-                        '<strong><?php echo esc_js(__('A similar name is already on the roster.', 'the-admin-vault')); ?></strong> ' +
-                        '<?php echo esc_js(__('This is a warning — handles change. Existing records:', 'the-admin-vault')); ?> ' +
-                        links
-                    );
-                });
-            }, 400);
-        }
-        $('#first_name, #last_name').on('blur', tavLookupName);
-
-        // Mirror the server-side engagement bounds while typing (§11.2).
-        $('#platforms-container').on('input', '.tav-engagement-input', function() {
-            var $input = $(this);
-            var rate   = parseFloat($input.val());
-            var $row   = $input.closest('.tav-platform-row');
-            $row.find('.tav-inline-warning').remove();
-            $input.removeClass('tav-input-error tav-input-warning');
-
-            if (isNaN(rate)) {
-                return;
-            }
-            if (rate > 40) {
-                $input.addClass('tav-input-error');
-                $input.after('<span class="tav-inline-warning tav-inline-warning--error"><?php echo esc_js(__('Above 40% — this will be rejected on save.', 'the-admin-vault')); ?></span>');
-            } else if (rate > 15) {
-                $input.addClass('tav-input-warning');
-                $input.after('<span class="tav-inline-warning"><?php echo esc_js(__('Above 15% — verify before saving.', 'the-admin-vault')); ?></span>');
-            }
-        });
-        
-        // Add Sample Work Row
-        var sampleIndex = <?php echo count($sample_works); ?>;
-        $('#add-sample-work').on('click', function() {
-            var optionsHtml = '<option value=""><?php esc_html_e('Platform', 'the-admin-vault'); ?></option>';
-            $.each(platformChoices, function(val, label) {
-                optionsHtml += '<option value="' + val + '">' + label + '</option>';
-            });
-            
-            var html = '<div class="tav-repeater-row tav-sample-row" data-index="' + sampleIndex + '">' +
-                '<div class="tav-form-row tav-form-row--4col">' +
-                    '<div class="tav-form-group"><input type="text" name="sample_work[' + sampleIndex + '][content_title]" placeholder="<?php esc_attr_e('Content title...', 'the-admin-vault'); ?>"></div>' +
-                    '<div class="tav-form-group"><select name="sample_work[' + sampleIndex + '][platform]">' + optionsHtml + '</select></div>' +
-                    '<div class="tav-form-group"><input type="number" name="sample_work[' + sampleIndex + '][view_count]" placeholder="<?php esc_attr_e('View count...', 'the-admin-vault'); ?>"></div>' +
-                    '<div class="tav-form-group"><input type="url" name="sample_work[' + sampleIndex + '][url]" placeholder="<?php esc_attr_e('URL...', 'the-admin-vault'); ?>"></div>' +
-                '</div>' +
-                '<button type="button" class="tav-repeater-remove" onclick="this.closest(\'.tav-repeater-row\').remove();">&times;</button>' +
-            '</div>';
-            $('#sample-work-container').append(html);
-            sampleIndex++;
-        });
-        
-        // Profile Image Upload
-        $('#profile-image-zone').on('click', function(e) {
-            if ($(e.target).hasClass('tav-upload-remove')) return;
-            
-            var frame = wp.media({
-                title: '<?php esc_html_e('Select Profile Image', 'the-admin-vault'); ?>',
-                button: { text: '<?php esc_html_e('Use this image', 'the-admin-vault'); ?>' },
-                multiple: false
-            });
-            
-            frame.on('select', function() {
-                var attachment = frame.state().get('selection').first().toJSON();
-                $('#profile_image').val(attachment.id);
-                $('#profile-image-preview').html('<img src="' + attachment.sizes.thumbnail.url + '" alt=""><button type="button" class="tav-upload-remove" id="remove-profile-image">&times;</button>').show();
-                $('#profile-image-placeholder').hide();
-            });
-            
-            frame.open();
-        });
-        
-        // Remove Profile Image
-        $(document).on('click', '#remove-profile-image', function(e) {
-            e.stopPropagation();
-            $('#profile_image').val('');
-            $('#profile-image-preview').hide().html('');
-            $('#profile-image-placeholder').show();
-        });
-    });
-    </script>
 <?php endif; ?>
-        

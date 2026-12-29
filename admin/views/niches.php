@@ -41,9 +41,9 @@ if (empty($niches_raw)) {
 }
 ?>
 <div class="tav-page-header">
-    <p class="tav-breadcrumb"><?php esc_html_e('Settings', 'the-admin-vault'); ?> &rsaquo; <?php esc_html_e('Niche Management', 'the-admin-vault'); ?></p>
-    <h1 class="tav-page-title"><?php esc_html_e('Niche Management', 'the-admin-vault'); ?></h1>
-    <p class="tav-page-subtitle"><?php esc_html_e('Manage the list of niches available for storytellers.', 'the-admin-vault'); ?></p>
+    <p class="tav-breadcrumb"><?php esc_html_e('Settings', 'the-admin-vault'); ?> &rsaquo; <?php esc_html_e('Niches', 'the-admin-vault'); ?></p>
+    <h1 class="tav-page-title"><?php esc_html_e('Niches', 'the-admin-vault'); ?></h1>
+    <p class="tav-page-subtitle"><?php esc_html_e('Topics used on briefs and the creator roster.', 'the-admin-vault'); ?></p>
 </div>
 
 <div class="tav-email-settings-card">
@@ -52,7 +52,7 @@ if (empty($niches_raw)) {
 
         <div class="tav-email-field">
             <label class="tav-email-field-label" for="tav_niches_list"><?php esc_html_e('Niches', 'the-admin-vault'); ?></label>
-            <p class="tav-email-field-hint"><?php esc_html_e('Enter one niche per line. Format: "slug : Label" or just "Label".', 'the-admin-vault'); ?></p>
+            <p class="tav-email-field-hint"><?php esc_html_e('One niche per line. A label is enough (Health), or write a key and label (health : Health).', 'the-admin-vault'); ?></p>
             <textarea name="tav_niches_list" id="tav_niches_list" rows="10" class="tav-email-textarea"><?php echo esc_textarea($niches_display); ?></textarea>
         </div>
 

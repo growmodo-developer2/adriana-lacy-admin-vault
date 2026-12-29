@@ -3,7 +3,7 @@
  * Plugin Name:  The Admin Vault
  * Plugin URI:   https://github.com/oyic/the-admin-vault
  * Description:  A private, admin-only vault for managing Storyteller profiles — social handles, verified metrics, private contact info, and authenticity scores. Built on ACF Pro.
- * Version:      1.14.1
+ * Version:      1.14.15
  * Author:       OYIC
  * Author URI:   https://oyic.com
  * License:      GPL-2.0-or-later
@@ -16,7 +16,7 @@ defined('ABSPATH') || exit;
 /*--------------------------------------------------------------
  * Constants
  *------------------------------------------------------------*/
-define('TAV_VERSION', '1.14.1');
+define('TAV_VERSION', '1.14.15');
 define('TAV_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('TAV_PLUGIN_URL', plugin_dir_url(__FILE__));
 
@@ -48,6 +48,7 @@ require_once TAV_PLUGIN_DIR . 'includes/clearance-expiry.php';
 require_once TAV_PLUGIN_DIR . 'includes/roster-merge.php';
 require_once TAV_PLUGIN_DIR . 'includes/creator-signup.php';
 require_once TAV_PLUGIN_DIR . 'includes/researcher-metrics.php';
+require_once TAV_PLUGIN_DIR . 'includes/storyteller-form.php';
 
 /*--------------------------------------------------------------
  * Load Admin Dashboard
@@ -1195,6 +1196,12 @@ function tav_handle_storyteller_form_submission(): void
         return;
     }
 
+    static $already_handled = false;
+    if ($already_handled) {
+        return;
+    }
+    $already_handled = true;
+
     if (!isset($_POST['tav_storyteller_nonce']) || !wp_verify_nonce($_POST['tav_storyteller_nonce'], 'tav_save_storyteller')) {
         wp_die(__('Security check failed.', 'the-admin-vault'));
     }
@@ -1205,50 +1212,54 @@ function tav_handle_storyteller_form_submission(): void
         wp_die(__('You do not have permission to perform this action.', 'the-admin-vault'));
     }
 
-    $post_id = !empty($_POST['post_id']) ? intval($_POST['post_id']) : 0;
+    $post_id  = !empty($_POST['post_id']) ? intval($_POST['post_id']) : 0;
+    $payload  = function_exists('tav_collect_storyteller_form_payload')
+        ? tav_collect_storyteller_form_payload()
+        : [];
+
+    if (function_exists('tav_validate_storyteller_form_payload')) {
+        $field_check = tav_validate_storyteller_form_payload($payload);
+        if (is_wp_error($field_check)) {
+            tav_redirect_storyteller_form_error($post_id, implode(' ', $field_check->get_error_messages()), $payload);
+        }
+    }
 
     // Platform rows are validated before anything is written: a rejected handle or
     // an out-of-bounds engagement rate must not leave half-saved data behind.
     $submitted_platforms = [];
-    if (!empty($_POST['platforms']) && is_array($_POST['platforms'])) {
-        foreach ($_POST['platforms'] as $platform) {
-            if (empty($platform['platform_name']) && empty($platform['handle'])) {
-                continue;
-            }
-            $handle = sanitize_text_field($platform['handle'] ?? '');
-            $submitted_platforms[] = [
-                'platform_name'     => sanitize_text_field($platform['platform_name'] ?? ''),
-                'handle'            => $handle,
-                'normalized_handle' => tav_normalize_platform_handle($handle),
-                'follower_count'    => intval($platform['follower_count'] ?? 0),
-                'profile_url'       => esc_url_raw($platform['profile_url'] ?? ''),
-                'engagement_rate'   => floatval($platform['engagement_rate'] ?? 0),
-                'figures_as_of'     => sanitize_text_field($platform['figures_as_of'] ?? ''),
-                'denominator_type'  => array_key_exists((string) ($platform['denominator_type'] ?? ''), tav_get_denominator_type_choices())
-                    ? sanitize_text_field($platform['denominator_type'])
-                    : 'follower',
-                'sample_size'       => max(1, intval($platform['sample_size'] ?? 12)),
-            ];
+    $today               = current_time('Y-m-d');
+    foreach ((array) ($payload['platforms'] ?? []) as $platform) {
+        if (empty($platform['platform_name']) && empty($platform['handle'])) {
+            continue;
         }
+        $handle      = sanitize_text_field($platform['handle'] ?? '');
+        $figures_as  = sanitize_text_field($platform['figures_as_of'] ?? '');
+        $has_figures = intval($platform['follower_count'] ?? 0) > 0 || floatval($platform['engagement_rate'] ?? 0) > 0;
+        if ($has_figures && $figures_as === '') {
+            $figures_as = $today;
+        }
+        $submitted_platforms[] = [
+            'platform_name'     => sanitize_text_field($platform['platform_name'] ?? ''),
+            'handle'            => $handle,
+            'normalized_handle' => tav_normalize_platform_handle($handle),
+            'follower_count'    => intval($platform['follower_count'] ?? 0),
+            'profile_url'       => esc_url_raw($platform['profile_url'] ?? ''),
+            'engagement_rate'   => floatval($platform['engagement_rate'] ?? 0),
+            'figures_as_of'     => $figures_as,
+            'denominator_type'  => array_key_exists((string) ($platform['denominator_type'] ?? ''), tav_get_denominator_type_choices())
+                ? sanitize_text_field($platform['denominator_type'])
+                : 'follower',
+            'sample_size'       => max(1, intval($platform['sample_size'] ?? 12)),
+        ];
     }
 
     $prepared_platforms = tav_prepare_platform_rows($submitted_platforms, $post_id);
     if (is_wp_error($prepared_platforms)) {
-        $back = $post_id > 0
-            ? tav_get_dashboard_view_url('edit-teller', [
-                'post_id'        => $post_id,
-                'tav_form_error' => $prepared_platforms->get_error_message(),
-            ])
-            : tav_get_dashboard_view_url('add-teller', [
-                'tav_form_error' => $prepared_platforms->get_error_message(),
-            ]);
-
-        wp_safe_redirect($back);
-        exit;
+        tav_redirect_storyteller_form_error($post_id, $prepared_platforms->get_error_message(), $payload);
     }
-    $first_name = sanitize_text_field($_POST['first_name'] ?? '');
-    $last_name = sanitize_text_field($_POST['last_name'] ?? '');
-    $full_name = trim($first_name . ' ' . $last_name);
+    $first_name = sanitize_text_field((string) ($payload['first_name'] ?? ''));
+    $last_name  = sanitize_text_field((string) ($payload['last_name'] ?? ''));
+    $full_name  = trim($first_name . ' ' . $last_name);
 
     $post_data = [
         'post_type'   => 'storyteller',
@@ -1286,10 +1297,35 @@ function tav_handle_storyteller_form_submission(): void
         $languages = isset($_POST['languages']) ? array_map('sanitize_text_field', (array) $_POST['languages']) : [];
         update_field('languages', array_values(array_intersect($languages, array_keys(tav_get_language_choices()))), $post_id);
 
-        update_field('record_status', sanitize_text_field($_POST['record_status'] ?? 'candidate'), $post_id);
+        $posted_status  = sanitize_key((string) ($_POST['record_status'] ?? ''));
+        $current_status = $post_id > 0
+            ? sanitize_key((string) (get_field('record_status', $post_id) ?: 'candidate'))
+            : 'candidate';
+        $status_allowed = tav_user_can('tav_promote_cleared')
+            ? ['candidate', 'screened', 'cleared_somewhere', 'flagged', 'rejected', 'archived']
+            : ['candidate', 'screened'];
+        if (!in_array($posted_status, $status_allowed, true)) {
+            $posted_status = in_array($current_status, $status_allowed, true) ? $current_status : 'candidate';
+        }
+        if (!tav_user_can('tav_promote_cleared') && !in_array($current_status, $status_allowed, true)) {
+            $posted_status = $current_status;
+        }
+        update_field('record_status', $posted_status, $post_id);
         update_field('contact_email', sanitize_email($_POST['contact_email'] ?? ''), $post_id);
         update_field('takes_sponsored_work', isset($_POST['takes_sponsored_work']) ? 1 : 0, $post_id);
-        update_field('engaged_with', array_values(array_filter(array_map('intval', (array) ($_POST['engaged_with'] ?? [])))), $post_id);
+
+        // §2.3 rate range. Empty stays empty rather than collapsing to 0, so an
+        // unknown rate is never read as "free".
+        foreach (['rate_range_low', 'rate_range_high'] as $rate_key) {
+            $raw = trim((string) ($_POST[$rate_key] ?? ''));
+            update_field($rate_key, $raw === '' ? '' : max(0, (int) $raw), $post_id);
+        }
+        $rate_as_of = trim((string) ($_POST['rate_as_of'] ?? ''));
+        update_field('rate_as_of', preg_match('/^\d{4}-\d{2}-\d{2}$/', $rate_as_of) ? $rate_as_of : '', $post_id);
+
+        if (tav_user_can('vs_view_roster_full')) {
+            update_field('engaged_with', array_values(array_filter(array_map('intval', (array) ($_POST['engaged_with'] ?? [])))), $post_id);
+        }
 
         if (!get_field('added_by', $post_id)) {
             update_field('added_by', get_current_user_id(), $post_id);
@@ -1325,16 +1361,22 @@ function tav_handle_storyteller_form_submission(): void
         }
         update_field('sample_work', $sample_works, $post_id);
 
-        // Date Added
-        update_field('date_added', sanitize_text_field($_POST['date_added'] ?? ''), $post_id);
+        // Date Added — default to today on first save so roster records are dated.
+        $date_added = sanitize_text_field((string) ($payload['date_added'] ?? ($_POST['date_added'] ?? '')));
+        if ($date_added === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date_added)) {
+            $date_added = current_time('Y-m-d');
+        }
+        update_field('date_added', $date_added, $post_id);
     }
 
-    // Internal tags taxonomy
-    if (!empty($_POST['internal_tags']) && is_array($_POST['internal_tags'])) {
-        $tag_ids = array_map('intval', $_POST['internal_tags']);
-        wp_set_post_terms($post_id, $tag_ids, 'vs_internal_tag');
-    } elseif (isset($_POST['internal_tags'])) {
-        wp_set_post_terms($post_id, [], 'vs_internal_tag');
+    // Internal tags taxonomy (reviewer/admin only — researchers must not rewrite them)
+    if (tav_user_can('vs_view_roster_full')) {
+        if (!empty($_POST['internal_tags']) && is_array($_POST['internal_tags'])) {
+            $tag_ids = array_map('intval', $_POST['internal_tags']);
+            wp_set_post_terms($post_id, $tag_ids, 'vs_internal_tag');
+        } elseif (isset($_POST['internal_tags'])) {
+            wp_set_post_terms($post_id, [], 'vs_internal_tag');
+        }
     }
 
     // Save Niches (taxonomy)

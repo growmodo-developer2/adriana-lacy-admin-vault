@@ -343,6 +343,22 @@ function tav_get_brief_candidates_for_brief(int $brief_id): array
 }
 
 /**
+ * BriefCandidate IDs for a brief.
+ *
+ * @return int[]
+ */
+function tav_get_brief_candidate_ids(int $brief_id): array
+{
+    if (function_exists('ccc_get_brief_candidate_ids')) {
+        return ccc_get_brief_candidate_ids($brief_id);
+    }
+
+    return array_map(static function ($post): int {
+        return (int) $post->ID;
+    }, tav_get_brief_candidates_for_brief($brief_id));
+}
+
+/**
  * Stage of every BriefCandidate on a brief, keyed by creator ID.
  *
  * Includes withdrawn rows — the fulfillment UI needs to show that a de-selected

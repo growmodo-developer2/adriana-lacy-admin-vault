@@ -622,8 +622,22 @@ function tav_get_money_ageing_rows(): array
         $created = $order->get_date_created();
         $days    = $created ? max(0, (int) floor((time() - $created->getTimestamp()) / DAY_IN_SECONDS)) : 0;
         $bucket  = $days <= 30 ? __('0–30 days', 'the-admin-vault') : ($days <= 60 ? __('31–60 days', 'the-admin-vault') : __('61+ days', 'the-admin-vault'));
+        $client = trim($order->get_billing_first_name() . ' ' . $order->get_billing_last_name());
+        if ($client === '') {
+            $client = trim((string) $order->get_billing_company());
+        }
+        if ($client === '') {
+            $customer_id = (int) $order->get_customer_id();
+            if ($customer_id > 0) {
+                $customer = get_userdata($customer_id);
+                $client   = $customer ? (string) $customer->display_name : '';
+            }
+        }
+        if ($client === '') {
+            $client = '—';
+        }
         $rows[]  = [
-            'client'     => $order->get_billing_first_name() . ' ' . $order->get_billing_last_name(),
+            'client'     => $client,
             'brief'      => __('Order #', 'the-admin-vault') . $order->get_id(),
             'amount'     => wp_strip_all_tags($order->get_formatted_order_total()),
             'bucket'     => $bucket,

@@ -61,10 +61,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['tav_bulk_action']) &
 }
 
 if (isset($_GET['notified']) && $_GET['notified'] == '1') {
-    echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Storytellers assigned. Status updated to Ready to Review and the client has been notified by email.', 'the-admin-vault') . '</p></div>';
+    echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Creators assigned. Status updated to awaiting ranking and the client has been notified by email.', 'the-admin-vault') . '</p></div>';
 }
 if (isset($_GET['error']) && $_GET['error'] === 'not_paid') {
-    echo '<div class="notice notice-error is-dismissible"><p>' . __('Cannot fulfill: this request has not been paid yet.', 'the-admin-vault') . '</p></div>';
+    echo '<div class="notice notice-error is-dismissible"><p>' . esc_html__('This brief is not ready for workspace actions until payment is confirmed.', 'the-admin-vault') . '</p></div>';
 }
 if (isset($_GET['assignment_offered']) && $_GET['assignment_offered'] === '1') {
     echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Brief offered to researcher. They have been notified by email and must accept within 4 business hours.', 'the-admin-vault') . '</p></div>';
@@ -87,8 +87,8 @@ $tav_researcher_choices = function_exists('tav_get_researcher_user_choices')
 
 <div class="tav-page-header tav-requests-header">
     <div class="tav-requests-header-left">
-        <h1 class="tav-page-title"><?php esc_html_e('Search Requests Management', 'the-admin-vault'); ?></h1>
-        <p class="tav-page-subtitle"><?php esc_html_e('Manage and track all client storyteller search requests', 'the-admin-vault'); ?></p>
+        <h1 class="tav-page-title"><?php esc_html_e('Requests', 'the-admin-vault'); ?></h1>
+        <p class="tav-page-subtitle"><?php esc_html_e('Client briefs in the clearance pipeline — open a workspace to assign, screen, or review.', 'the-admin-vault'); ?></p>
     </div>
 </div>
 
@@ -102,15 +102,21 @@ $search_query   = isset($_GET['req_search']) ? sanitize_text_field($_GET['req_se
 $has_php_filters = ($status_filter !== '' || $search_query !== '');
 $has_active_filters = $has_php_filters || $selected_client || $selected_niche || $date_from || $date_to;
 $filter_statuses = [
-    ''                => __('All Statuses', 'the-admin-vault'),
-    'pending_payment' => __('Payment Pending', 'the-admin-vault'),
-    'in_vetting'      => __('In Vetting', 'the-admin-vault'),
-    'matching'        => __('Matching', 'the-admin-vault'),
-    'ready_review'    => __('Ready to Review', 'the-admin-vault'),
-    'assigned'        => __('Assigned', 'the-admin-vault'),
-    'completed'       => __('Completed', 'the-admin-vault'),
-    'archived'        => __('Archived', 'the-admin-vault'),
+    ''                        => __('All Statuses', 'the-admin-vault'),
+    'pending_payment'         => __('Payment Pending', 'the-admin-vault'),
+    'paid'                    => __('Paid', 'the-admin-vault'),
+    'assigned'                => __('Assigned', 'the-admin-vault'),
+    'screening'               => __('Screening', 'the-admin-vault'),
+    'in_vetting'              => __('Screening', 'the-admin-vault'),
+    'awaiting_client_ranking' => __('Awaiting Client Ranking', 'the-admin-vault'),
+    'clearance'               => __('Clearance', 'the-admin-vault'),
+    'internal_qa'             => __('Internal QA', 'the-admin-vault'),
+    'outreach'                => __('Outreach', 'the-admin-vault'),
+    'ready_review'            => __('Awaiting ranking', 'the-admin-vault'),
+    'completed'               => __('Completed', 'the-admin-vault'),
+    'archived'                => __('Archived', 'the-admin-vault'),
 ];
+$tav_show_request_debug = defined('WP_DEBUG') && WP_DEBUG && current_user_can('manage_options');
 $requests_form_action = tav_get_dashboard_view_url('requests');
 ?>
 <!-- Search and Filters Bar -->
@@ -222,11 +228,11 @@ $requests_form_action = tav_get_dashboard_view_url('requests');
     <table class="tav-boutique-table tav-requests-table">
         <thead>
             <tr>
-                <th class="tav-col-project"><?php esc_html_e('Project Name', 'the-admin-vault'); ?> <span class="tav-sort-icon">&#8597;</span></th>
-                <th class="tav-col-client"><?php esc_html_e('Client', 'the-admin-vault'); ?> <span class="tav-sort-icon">&#8597;</span></th>
-                <th class="tav-col-status"><?php esc_html_e('Status', 'the-admin-vault'); ?> <span class="tav-sort-icon">&#8597;</span></th>
-                <th class="tav-col-submitted"><?php esc_html_e('Date Submitted', 'the-admin-vault'); ?> <span class="tav-sort-icon">&#8597;</span></th>
-                <th class="tav-col-due"><?php esc_html_e('Date Due', 'the-admin-vault'); ?> <span class="tav-sort-icon">&#8597;</span></th>
+                <th class="tav-col-project"><?php esc_html_e('Project Name', 'the-admin-vault'); ?></th>
+                <th class="tav-col-client"><?php esc_html_e('Client', 'the-admin-vault'); ?></th>
+                <th class="tav-col-status"><?php esc_html_e('Status', 'the-admin-vault'); ?></th>
+                <th class="tav-col-submitted"><?php esc_html_e('Date Submitted', 'the-admin-vault'); ?></th>
+                <th class="tav-col-due"><?php esc_html_e('Date Due', 'the-admin-vault'); ?></th>
                 <th class="tav-col-actions"><?php esc_html_e('Actions', 'the-admin-vault'); ?></th>
             </tr>
         </thead>
@@ -325,32 +331,18 @@ $requests_form_action = tav_get_dashboard_view_url('requests');
                     setup_postdata($post);
                     $req_id = $post->ID;
                     
-                    // Project Name: Try to find it from available data
-                    $post_obj = get_post($req_id);
-                    $project_name = $post_obj->post_title ?? '';
-                    $name_not_available = false;
-                    $project_name_full = ''; // Store full text for tooltip
-                    
-                    // If title is empty or generic, try to use campaign_goal from project_brief
-                    if (empty(trim($project_name)) || $project_name === 'Auto Draft') {
-                        // Try project_brief group field first (nested structure)
-                        $project_brief = get_field('project_brief', $req_id);
-                        $campaign_goal = '';
-                        
-                        if (is_array($project_brief) && !empty($project_brief['campaign_goal'])) {
-                            $campaign_goal = $project_brief['campaign_goal'];
-                        } else {
-                            // Fallback: try direct campaign_goal field
-                            $campaign_goal = get_field('campaign_goal', $req_id);
-                        }
-                        
-                        if (!empty($campaign_goal)) {
-                            $project_name_full = $campaign_goal;
-                            $project_name = $campaign_goal; // CSS will handle truncation
-                        } else {
-                            $project_name = __('Name not available', 'the-admin-vault');
-                            $name_not_available = true;
-                        }
+                    $project_name = function_exists('ccc_get_request_display_name')
+                        ? ccc_get_request_display_name($req_id)
+                        : (get_the_title($req_id) ?: '');
+                    $project_name_full = $project_name;
+                    $name_not_available = (trim((string) $project_name) === '' || $project_name === 'Auto Draft');
+                    if ($name_not_available) {
+                        $project_name = sprintf(
+                            /* translators: %d: brief post ID */
+                            __('Untitled brief #%d', 'the-admin-vault'),
+                            $req_id
+                        );
+                        $project_name_full = $project_name;
                     }
                     
                     // Client: Post Author
@@ -360,24 +352,34 @@ $requests_form_action = tav_get_dashboard_view_url('requests');
                     // Status matches table badge logic (effective status).
                     $status = tav_get_request_status($req_id);
 
-                    // Dates
-                    $date_submitted = get_the_date('Y-m-d');
-                    $due_date_raw = get_post_meta($req_id, 'due_date', true);
-                    $due_date = !empty($due_date_raw) ? date('Y-m-d', strtotime($due_date_raw)) : '—';
+                    $date_submitted = get_the_date('M j, Y');
+                    $due_date_raw = get_post_meta($req_id, 'stage_due', true);
+                    if ($due_date_raw === '') {
+                        $due_date_raw = get_post_meta($req_id, 'due_date', true);
+                    }
+                    $due_date = !empty($due_date_raw) ? date_i18n('M j, Y', strtotime($due_date_raw)) : '—';
 
-                    // Map each status to unique label and class
                     $status_config = [
                         'pending_payment' => ['label' => 'Awaiting Payment', 'class' => 'tav-status-pending-payment'],
                         'pending'         => ['label' => 'Pending', 'class' => 'tav-status-pending'],
                         'paid'            => ['label' => 'Paid', 'class' => 'tav-status-paid'],
-                        'in_vetting'      => ['label' => 'In Vetting', 'class' => 'tav-status-vetting'],
-                        'matching'        => ['label' => 'Matching', 'class' => 'tav-status-matching'],
-                        'ready_review'    => ['label' => 'Ready for Review', 'class' => 'tav-status-ready-review'],
+                        'in_vetting'      => ['label' => 'Screening', 'class' => 'tav-status-vetting'],
+                        'matching'        => ['label' => 'Screening', 'class' => 'tav-status-matching'],
+                        'ready_review'    => ['label' => 'Awaiting ranking', 'class' => 'tav-status-ready-review'],
                         'assigned'        => ['label' => 'Assigned', 'class' => 'tav-status-assigned'],
                         'completed'       => ['label' => 'Completed', 'class' => 'tav-status-completed'],
                         'archived'        => ['label' => 'Archived', 'class' => 'tav-status-archived'],
                     ];
-                    $status_info = $status_config[$status] ?? ['label' => ucwords(str_replace('_', ' ', $status)), 'class' => 'tav-status-pending'];
+                    if (function_exists('ccc_get_brief_status_display')) {
+                        $display = ccc_get_brief_status_display($status);
+                        $status_info = [
+                            'label' => $display['label'] ?? ucwords(str_replace('_', ' ', $status)),
+                            'class' => 'tav-status-' . sanitize_html_class($display['badge'] ?? 'pending'),
+                        ];
+                    } else {
+                        $status_info = $status_config[$status] ?? ['label' => ucwords(str_replace('_', ' ', $status)), 'class' => 'tav-status-pending'];
+                    }
+                    $workspace_url = tav_get_dashboard_view_url('brief-workspace', ['request_id' => $req_id]);
             ?>
                     <tr>
                         <td class="tav-col-project" data-label="<?php esc_attr_e('Project Name', 'the-admin-vault'); ?>">
@@ -389,7 +391,7 @@ $requests_form_action = tav_get_dashboard_view_url('requests');
                                 </span>
                             </div>
                         </td>
-                        <td class="tav-col-client" data-label="<?php esc_attr_e('Client', 'the-admin-vault'); ?>"><?php echo esc_html($client_name); ?></td>
+                        <td class="tav-col-client" data-label="<?php esc_attr_e('Client', 'the-admin-vault'); ?>" title="<?php echo esc_attr($client_name); ?>"><?php echo esc_html($client_name); ?></td>
                         <td class="tav-col-status" data-label="<?php esc_attr_e('Status', 'the-admin-vault'); ?>">
                             <span class="tav-status-badge <?php echo esc_attr($status_info['class']); ?>">
                                 <span class="tav-status-dot"></span>
@@ -400,11 +402,11 @@ $requests_form_action = tav_get_dashboard_view_url('requests');
                         <td class="tav-col-due" data-label="<?php esc_attr_e('Date Due', 'the-admin-vault'); ?>"><?php echo esc_html($due_date); ?></td>
                         <td class="tav-col-actions" data-label="<?php esc_attr_e('Actions', 'the-admin-vault'); ?>">
                             <div class="tav-action-buttons">
-                                <?php if ($name_not_available): ?>
+                                <?php if ($name_not_available && $tav_show_request_debug): ?>
                                     <button type="button"
                                             class="tav-action-btn tav-action-debug tav-open-request-modal"
                                             data-modal="tav-debug-modal-<?php echo esc_attr($req_id); ?>">
-                                        <?php esc_html_e('View Details', 'the-admin-vault'); ?>
+                                        <?php esc_html_e('Debug title', 'the-admin-vault'); ?>
                                     </button>
                                 <?php endif; ?>
                                 
@@ -427,45 +429,20 @@ $requests_form_action = tav_get_dashboard_view_url('requests');
                                         </button>
                                     <?php break;
                                     
-                                    case 'paid': ?>
-                                        <a href="<?php echo esc_url(tav_get_dashboard_view_url('fulfill', ['request_id' => $req_id])); ?>" 
-                                           class="tav-action-btn tav-action-start-matching">
-                                            <?php esc_html_e('Start Matching', 'the-admin-vault'); ?>
-                                        </a>
-                                    <?php break;
-                                    
-                                    case 'in_vetting': ?>
-                                        <a href="<?php echo esc_url(tav_get_dashboard_view_url('fulfill', ['request_id' => $req_id])); ?>" 
+                                    case 'paid':
+                                    case 'invoiced_approved':
+                                    case 'assigned':
+                                    case 'screening':
+                                    case 'in_vetting':
+                                    case 'matching':
+                                    case 'awaiting_client_ranking':
+                                    case 'ready_review':
+                                    case 'clearance':
+                                    case 'internal_qa':
+                                    case 'outreach': ?>
+                                        <a href="<?php echo esc_url($workspace_url); ?>"
                                            class="tav-action-btn tav-action-continue-vetting">
-                                            <?php esc_html_e('Continue Vetting', 'the-admin-vault'); ?>
-                                        </a>
-                                    <?php break;
-                                    
-                                    case 'matching': ?>
-                                        <a href="<?php echo esc_url(tav_get_dashboard_view_url('fulfill', ['request_id' => $req_id])); ?>" 
-                                           class="tav-action-btn tav-action-assign">
-                                            <?php esc_html_e('Assign Storytellers', 'the-admin-vault'); ?>
-                                        </a>
-                                    <?php break;
-                                    
-                                    case 'ready_review': ?>
-                                        <button type="button"
-                                                class="tav-action-btn tav-action-awaiting tav-open-request-modal"
-                                                data-modal="tav-brief-modal-<?php echo esc_attr($req_id); ?>">
-                                            <?php esc_html_e('Awaiting Client', 'the-admin-vault'); ?>
-                                        </button>
-                                    <?php break;
-                                    
-                                    case 'assigned': ?>
-                                        <button type="button"
-                                                class="tav-action-btn tav-action-view-match tav-open-request-modal"
-                                                data-modal="tav-req-modal-<?php echo esc_attr($req_id); ?>">
-                                            <?php esc_html_e('View Selection', 'the-admin-vault'); ?>
-                                        </button>
-                                        <a href="<?php echo esc_url(wp_nonce_url(tav_get_dashboard_view_url('requests', ['tav_set_complete' => $req_id]), 'tav_complete_' . $req_id)); ?>" 
-                                           class="tav-action-btn tav-action-complete"
-                                           onclick="return confirm('<?php esc_attr_e('Mark this request as completed?', 'the-admin-vault'); ?>');">
-                                            <?php esc_html_e('Mark Complete', 'the-admin-vault'); ?>
+                                            <?php esc_html_e('Open workspace', 'the-admin-vault'); ?>
                                         </a>
                                     <?php break;
                                     
@@ -640,8 +617,8 @@ if (!empty($page_requests)) :
         }
 
         $b_status_labels = [
-            'pending' => 'Pending', 'pending_payment' => 'Awaiting Payment', 'paid' => 'Paid', 
-            'in_vetting' => 'In Vetting', 'matching' => 'Matching', 'ready_review' => 'Ready for Review', 
+            'pending' => 'Pending', 'pending_payment' => 'Awaiting Payment', 'paid' => 'Paid',
+            'in_vetting' => 'Screening', 'matching' => 'Screening', 'ready_review' => 'Awaiting ranking',
             'assigned' => 'Assigned', 'completed' => 'Completed', 'archived' => 'Archived',
         ];
         $b_status_label = $b_status_labels[$brief_status] ?? ucwords(str_replace('_', ' ', $brief_status));
@@ -864,10 +841,10 @@ if (!empty($page_requests)) :
                         </div><!-- /.tav-req-brief-grid -->
                     </div><!-- /.tav-req-section -->
 
-                    <!-- ② Assigned Storytellers -->
+                    <!-- ② Creators on this brief -->
                     <div class="tav-req-section">
                         <h3 class="tav-req-section-title">
-                            Client-Selected Storytellers
+                            <?php esc_html_e('Creators on this brief', 'the-admin-vault'); ?>
                             <span class="tav-req-st-count"><?php echo count($modal_st_ids); ?></span>
                         </h3>
 
@@ -1005,7 +982,7 @@ endif; ?>
 /* ─────────────────────────────────────────────────────────────
  * Debug modals for "Name not available" requests
  * ───────────────────────────────────────────────────────────── */
-if (!empty($page_requests)) :
+if ($tav_show_request_debug && !empty($page_requests)) :
     foreach ($page_requests as $post) :
         setup_postdata($post);
         $debug_req_id = $post->ID;
@@ -1234,10 +1211,10 @@ if (!empty($page_requests)) :
                                style="background:#0369a1;text-decoration:none;">
                                 Edit Post in WP Admin
                             </a>
-                            <a href="<?php echo esc_url(tav_get_dashboard_view_url('fulfill', ['request_id' => $debug_req_id])); ?>" 
-                               class="tav-action-btn tav-action-fulfill"
+                            <a href="<?php echo esc_url(tav_get_dashboard_view_url('brief-workspace', ['request_id' => $debug_req_id])); ?>" 
+                               class="tav-action-btn"
                                style="text-decoration:none;">
-                                Fulfill Request
+                                <?php esc_html_e('Open workspace', 'the-admin-vault'); ?>
                             </a>
                         </div>
                     </div>

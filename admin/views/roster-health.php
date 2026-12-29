@@ -23,6 +23,9 @@ $duplicates    = function_exists('tav_get_roster_duplicate_handle_rows') ? tav_g
         <h1 class="tav-page-title"><?php esc_html_e('Roster Health', 'the-admin-vault'); ?></h1>
         <p class="tav-page-subtitle"><?php esc_html_e('Coverage, freshness, and data quality across the creator roster.', 'the-admin-vault'); ?></p>
     </div>
+    <a class="tav-btn tav-btn-secondary" href="<?php echo esc_url(tav_get_dashboard_view_url('roster-merge')); ?>">
+        <?php esc_html_e('Merge creators', 'the-admin-vault'); ?>
+    </a>
 </div>
 
 <div class="tav-stats-grid tav-stats-grid--compact" style="margin-bottom: 1.5rem;">
@@ -66,9 +69,9 @@ $duplicates    = function_exists('tav_get_roster_duplicate_handle_rows') ? tav_g
 
 <section class="tav-card" style="margin-bottom: 1.5rem;">
     <h2 class="tav-card-title"><?php esc_html_e('Stale platform figures', 'the-admin-vault'); ?></h2>
-    <p class="tav-text-muted"><?php esc_html_e('figures_as_of beyond 60-day freshness window.', 'the-admin-vault'); ?></p>
+    <p class="tav-text-muted"><?php esc_html_e('Follower counts older than 60 days.', 'the-admin-vault'); ?></p>
     <?php if (empty($stale)) : ?>
-        <p class="tav-empty-inline"><?php esc_html_e('None', 'the-admin-vault'); ?></p>
+        <p class="tav-empty-inline"><?php esc_html_e('No stale platform figures.', 'the-admin-vault'); ?></p>
     <?php else : ?>
         <div class="tav-table-wrap">
             <table class="tav-table">
@@ -102,7 +105,7 @@ $duplicates    = function_exists('tav_get_roster_duplicate_handle_rows') ? tav_g
 <section class="tav-card">
     <h2 class="tav-card-title"><?php esc_html_e('Duplicates awaiting merge', 'the-admin-vault'); ?></h2>
     <?php if (empty($duplicates)) : ?>
-        <p class="tav-empty-inline"><?php esc_html_e('None', 'the-admin-vault'); ?></p>
+        <p class="tav-empty-inline"><?php esc_html_e('No duplicate handles waiting to merge.', 'the-admin-vault'); ?></p>
     <?php else : ?>
         <div class="tav-table-wrap">
             <table class="tav-table">
@@ -126,6 +129,10 @@ $duplicates    = function_exists('tav_get_roster_duplicate_handle_rows') ? tav_g
                 </tbody>
             </table>
         </div>
-        <p class="tav-text-muted" style="margin-top: 0.75rem;"><?php esc_html_e('Merge tool ships in P2.', 'the-admin-vault'); ?></p>
+        <p class="tav-text-muted" style="margin-top: 0.75rem;">
+            <a class="tav-btn tav-btn-secondary tav-btn-sm" href="<?php echo esc_url(tav_get_dashboard_view_url('roster-merge')); ?>">
+                <?php esc_html_e('Open merge tool', 'the-admin-vault'); ?>
+            </a>
+        </p>
     <?php endif; ?>
 </section>

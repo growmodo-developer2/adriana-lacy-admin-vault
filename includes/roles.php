@@ -14,7 +14,7 @@
 defined('ABSPATH') || exit;
 
 /** Bump to re-run capability grants on existing roles after changing the map. */
-const TAV_ROLE_CAPS_VERSION = 2;
+const TAV_ROLE_CAPS_VERSION = 3;
 
 register_activation_hook(dirname(__DIR__) . '/the-admin-vault.php', 'tav_register_p0_roles');
 add_action('init', 'tav_register_p0_roles_once', 20);
@@ -46,6 +46,9 @@ function tav_get_spec_capability_map(): array
         'vs_assign_researchers'  => ['administrator', 'vs_reviewer'],
         // Pass or return internal QA (§4: Yes / Yes / No).
         'vs_review_qa'           => ['administrator', 'vs_reviewer'],
+        // Submit a candidate ranking on a brief (§4 "Rank candidates": Yes / Yes / No / Yes).
+        // The client holds this through ownership of their own brief, not this cap.
+        'vs_rank_candidates'     => ['administrator', 'vs_reviewer'],
         // Grant clearance and release it to the client (§4 "Promote to cleared").
         'tav_promote_cleared'    => ['administrator', 'vs_reviewer'],
         // Roster access at all (§4 "Search creator roster": Yes / Yes / Basic fields).

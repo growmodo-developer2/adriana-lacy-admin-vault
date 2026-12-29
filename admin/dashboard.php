@@ -53,7 +53,6 @@ function tav_dashboard_on_load(): void
         });
     }
 
-    tav_process_fulfillment_submission();
     tav_process_assignment_actions();
     tav_process_brief_workspace_submission();
     tav_process_create_brief_submission();
@@ -73,6 +72,14 @@ function tav_dashboard_on_load(): void
             $css_ver
         );
 
+        $modern_path = TAV_PLUGIN_DIR . 'assets/css/tav-modern.css';
+        wp_enqueue_style(
+            'tav-modern',
+            TAV_PLUGIN_URL . 'assets/css/tav-modern.css',
+            ['tav-dashboard'],
+            file_exists($modern_path) ? (string) filemtime($modern_path) : TAV_VERSION
+        );
+
         // Inter font from Google Fonts.
         wp_enqueue_style(
             'tav-google-fonts',
@@ -87,6 +94,14 @@ function tav_dashboard_on_load(): void
                 CCC_PLUGIN_URL . 'assets/css/dashboard.css',
                 ['tav-dashboard'],
                 CCC_VERSION
+            );
+
+            $ccc_modern = CCC_PLUGIN_DIR . 'assets/css/ccc-modern.css';
+            wp_enqueue_style(
+                'ccc-modern',
+                CCC_PLUGIN_URL . 'assets/css/ccc-modern.css',
+                ['ccc-dashboard-admin-account'],
+                file_exists($ccc_modern) ? (string) filemtime($ccc_modern) : CCC_VERSION
             );
 
             if (sanitize_key($_GET['tab'] ?? 'profile') === 'profile') {
@@ -109,6 +124,11 @@ function tav_dashboard_on_load(): void
         }
 
         wp_enqueue_media();
+
+        if (in_array(sanitize_key($_GET['view'] ?? ''), ['add-teller', 'edit-teller'], true)
+            && function_exists('tav_enqueue_storyteller_form_assets')) {
+            tav_enqueue_storyteller_form_assets();
+        }
 
         wp_enqueue_script(
             'chartjs',
@@ -139,123 +159,6 @@ function tav_dashboard_on_load(): void
     add_filter('admin_body_class', function (string $classes): string {
         return $classes . ' tav-page';
     });
-}
-
-/**
- * Handle fulfillment form POST (Assign to Project). Works in wp-admin and front-end portal.
- */
-function tav_process_fulfillment_submission(): void
-{
-    $view = isset($_POST['view'])
-        ? sanitize_text_field(wp_unslash($_POST['view']))
-        : (isset($_GET['view']) ? sanitize_text_field(wp_unslash($_GET['view'])) : '');
-
-    if ($view !== 'fulfill') {
-        return;
-    }
-
-    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
-        return;
-    }
-
-    if (!isset($_POST['tav_fulfill_nonce']) || !wp_verify_nonce($_POST['tav_fulfill_nonce'], 'tav_fulfill_action')) {
-        return;
-    }
-
-    if (!tav_user_can('vs_manage_briefs')) {
-        return;
-    }
-
-    $req_id = isset($_POST['request_id'])
-        ? (int) $_POST['request_id']
-        : (isset($_GET['request_id']) ? (int) $_GET['request_id'] : 0);
-
-    $selected_storytellers = isset($_POST['storytellers']) ? array_map('intval', (array) $_POST['storytellers']) : [];
-    $selected_storytellers = array_values(array_filter(array_unique($selected_storytellers)));
-
-    if ($req_id <= 0) {
-        error_log('TAV Fulfillment: POST received with an invalid request ID.');
-        return;
-    }
-
-    $current_status = get_post_meta($req_id, 'status', true);
-    $fulfillable_statuses = ['in_vetting', 'matching', 'paid', 'ready_review'];
-    if (!in_array($current_status, $fulfillable_statuses, true)) {
-        error_log("TAV Fulfillment: Blocked request #{$req_id} — status is '{$current_status}', not payable.");
-        wp_safe_redirect(tav_get_dashboard_view_url('requests', ['error' => 'not_paid']));
-        exit;
-    }
-
-    $limits = tav_get_fulfillment_selection_limits($req_id);
-    $selection_count = count($selected_storytellers);
-
-    if ($selection_count < $limits['min'] || $selection_count > $limits['max']) {
-        wp_safe_redirect(tav_get_dashboard_view_url('fulfill', ['request_id' => $req_id, 'error' => 'selection_count']));
-        exit;
-    }
-
-    update_post_meta($req_id, 'storytellers', $selected_storytellers);
-
-    if (function_exists('tav_sync_brief_candidates_for_brief')) {
-        tav_sync_brief_candidates_for_brief($req_id, $selected_storytellers);
-    }
-
-    if (!empty($selected_storytellers)) {
-        update_post_meta($req_id, 'status', 'ready_review');
-        if (function_exists('update_field')) {
-            update_field('status', 'ready_review', $req_id);
-        }
-
-        wp_update_post([
-            'ID'          => $req_id,
-            'post_status' => 'publish',
-        ]);
-
-        $client_id = get_post_field('post_author', $req_id);
-        $client_user = get_userdata($client_id);
-
-        if ($client_user) {
-            $to = $client_user->user_email;
-            $subject_tmpl = get_option('tav_email_fulfill_subject', 'Your storytellers are ready!');
-            $body_tmpl = get_option('tav_email_fulfill_body', "Hi {{client_name}},\n\nWe have found some great storytellers for your project {{project_name}}.\n\nLog in to view them here: {{platform_url}}\n\nBest,\nThe Team");
-
-            $st_list_text = '';
-            foreach ($selected_storytellers as $st_id) {
-                $st_post = get_post($st_id);
-                if ($st_post) {
-                    $bio = get_field('bio', $st_id);
-                    $st_list_text .= '• ' . $st_post->post_title . ($bio ? ': ' . wp_trim_words($bio, 20) : '') . "\n";
-                }
-            }
-
-            $review_page = get_page_by_path('review-storytellers');
-            $review_url  = $review_page
-                ? add_query_arg('request_id', $req_id, get_permalink($review_page))
-                : add_query_arg('request_id', $req_id, site_url('/client-dashboard/'));
-
-            $replacements = [
-                '{{client_name}}'      => $client_user->display_name,
-                '{{project_name}}'     => get_the_title($req_id),
-                '{{request_id}}'       => (string) $req_id,
-                '{{storyteller_list}}' => $st_list_text,
-                '{{platform_url}}'     => $review_url,
-            ];
-
-            $subject = str_replace(array_keys($replacements), array_values($replacements), $subject_tmpl);
-            $body = str_replace(array_keys($replacements), array_values($replacements), $body_tmpl);
-
-            $sent = wp_mail($to, $subject, $body);
-            if (!$sent) {
-                error_log("TAV Email Alert: Failed to send fulfillment email to {$to} for request #{$req_id}");
-            }
-        } else {
-            error_log("TAV Email Alert: No client user found for request #{$req_id}");
-        }
-    }
-
-    $redirect_url = tav_get_dashboard_view_url('requests', ['notified' => '1', 'status' => 'ready_review']);
-    wp_safe_redirect($redirect_url);
-    exit;
 }
 
 /**
@@ -335,43 +238,6 @@ function tav_process_assignment_actions(): void
 /*--------------------------------------------------------------
  * Data helpers
  *------------------------------------------------------------*/
-
-/**
- * Min/max storyteller selection for fulfillment (Flow 3: 5–8).
- *
- * `target_creator_count` is the P0 field the client fills in on the brief; the legacy
- * `storyteller_count` meta is the pre-P0 equivalent and is only read as a fallback.
- * The 5–8 band still bounds the shortlist — the target is what the client asked for.
- */
-function tav_get_fulfillment_selection_limits(int $request_id): array
-{
-    $requested = 0;
-    if (function_exists('get_field')) {
-        $requested = (int) get_field('target_creator_count', $request_id);
-    }
-
-    if ($requested <= 0) {
-        $requested = (int) get_post_meta($request_id, 'target_creator_count', true);
-    }
-
-    if ($requested <= 0) {
-        $requested = (int) get_post_meta($request_id, 'storyteller_count', true);
-    }
-
-    if ($requested <= 0 && function_exists('get_field')) {
-        $requested = (int) get_field('storyteller_count', $request_id);
-    }
-
-    $min = 5;
-    $max = 8;
-    $target = $requested > 0 ? max($min, min($max, $requested)) : 8;
-
-    return [
-        'min'    => $min,
-        'max'    => $max,
-        'target' => $target,
-    ];
-}
 
 /**
  * Normalize platform name to a filter slug.
@@ -460,157 +326,6 @@ function tav_storyteller_matches_platform(int $post_id, string $platform): bool
     }
 
     return false;
-}
-
-/**
- * Search storytellers for the fulfillment picker.
- */
-function tav_search_fulfillment_storytellers(array $filters): array
-{
-    $search_term       = $filters['s_term'] ?? '';
-    $niche_filter      = $filters['s_niche'] ?? '';
-    $country_filter    = $filters['s_country'] ?? '';
-    $city_filter       = $filters['s_city'] ?? '';
-    $language_filter   = $filters['s_language'] ?? '';
-    $platform_filter   = $filters['s_platform'] ?? '';
-    $followers_filter  = $filters['s_followers'] ?? '';
-    $engagement_filter = $filters['s_engagement'] ?? '';
-
-    $args = [
-        'post_type'      => 'storyteller',
-        'posts_per_page' => 100,
-        'post_status'    => 'publish',
-        'orderby'        => 'title',
-        'order'          => 'ASC',
-    ];
-
-    if ($search_term) {
-        $args['s'] = $search_term;
-    }
-
-    if ($niche_filter) {
-        $args['tax_query'] = [[
-            'taxonomy' => 'vs_niche',
-            'field'    => 'slug',
-            'terms'    => $niche_filter,
-        ]];
-    }
-
-    $meta_queries = [];
-
-    // Geography filters match the structured fields first, falling back to the
-    // legacy free-text `location` so records that predate the P0 migration
-    // (or that migrated with an ambiguous location) are still findable.
-    if ($country_filter) {
-        $country_label = tav_get_country_choices()[$country_filter] ?? '';
-
-        $country_clauses = [
-            'relation' => 'OR',
-            [
-                'key'     => 'country',
-                'value'   => $country_filter,
-                'compare' => '=',
-            ],
-        ];
-
-        if ($country_label) {
-            $country_clauses[] = [
-                'key'     => 'location',
-                'value'   => $country_label,
-                'compare' => 'LIKE',
-            ];
-        }
-
-        $meta_queries[] = $country_clauses;
-    }
-
-    if ($city_filter) {
-        $meta_queries[] = [
-            'relation' => 'OR',
-            [
-                'key'     => 'city',
-                'value'   => $city_filter,
-                'compare' => 'LIKE',
-            ],
-            [
-                'key'     => 'location',
-                'value'   => $city_filter,
-                'compare' => 'LIKE',
-            ],
-        ];
-    }
-
-    if ($language_filter) {
-        // ACF multi-selects are stored serialized, so LIKE is the usable comparison.
-        $meta_queries[] = [
-            'key'     => 'languages',
-            'value'   => '"' . $language_filter . '"',
-            'compare' => 'LIKE',
-        ];
-    }
-
-    if ($platform_filter) {
-        $meta_queries[] = [
-            'key'     => 'tav_platforms',
-            'value'   => $platform_filter,
-            'compare' => 'LIKE',
-        ];
-    }
-
-    if ($followers_filter) {
-        $follower_ranges = [
-            'under_10k' => [0, 9999],
-            '10k_50k'   => [10000, 49999],
-            '50k_100k'  => [50000, 99999],
-            '100k_plus' => [100000, 999999999],
-        ];
-        if (isset($follower_ranges[$followers_filter])) {
-            $meta_queries[] = [
-                'key'     => 'tav_total_followers',
-                'value'   => $follower_ranges[$followers_filter],
-                'type'    => 'NUMERIC',
-                'compare' => 'BETWEEN',
-            ];
-        }
-    }
-
-    if ($engagement_filter) {
-        $eng_ranges = [
-            'under_2' => [0, 2],
-            '2_5'     => [2, 5],
-            '5_10'    => [5, 10],
-            '10_plus' => [10, 100],
-        ];
-        if (isset($eng_ranges[$engagement_filter])) {
-            $meta_queries[] = [
-                'key'     => 'tav_avg_engagement_rate',
-                'value'   => $eng_ranges[$engagement_filter],
-                'type'    => 'DECIMAL',
-                'compare' => 'BETWEEN',
-            ];
-        }
-    }
-
-    if (!empty($meta_queries)) {
-        $meta_queries['relation'] = 'AND';
-        $args['meta_query'] = $meta_queries;
-    }
-
-    $storytellers = get_posts($args);
-
-    if ($platform_filter || $followers_filter) {
-        $storytellers = array_values(array_filter($storytellers, static function ($post) use ($platform_filter, $followers_filter): bool {
-            if ($platform_filter && !tav_storyteller_matches_platform($post->ID, $platform_filter)) {
-                return false;
-            }
-            if ($followers_filter && !tav_storyteller_matches_followers($post->ID, $followers_filter)) {
-                return false;
-            }
-            return true;
-        }));
-    }
-
-    return $storytellers;
 }
 
 /**
@@ -1370,6 +1085,7 @@ function tav_get_activity_feed(int $limit = 10): array
                     'timestamp' => strtotime($post->post_date),
                     'type'      => 'new_request',
                     'icon'      => 'dashicons-clipboard',
+                    'object_id' => (int) $post->ID,
                     'label'     => sprintf(
                         /* translators: 1: client name, 2: request title */
                         __('%1$s submitted a new request: %2$s', 'the-admin-vault'),
@@ -1384,6 +1100,7 @@ function tav_get_activity_feed(int $limit = 10): array
                     'timestamp' => strtotime($post->post_modified),
                     'type'      => 'payment',
                     'icon'      => 'dashicons-money-alt',
+                    'object_id' => (int) $post->ID,
                     'label'     => sprintf(
                         /* translators: 1: client name, 2: request title */
                         __('%1$s completed payment for %2$s', 'the-admin-vault'),
@@ -1398,9 +1115,10 @@ function tav_get_activity_feed(int $limit = 10): array
                     'timestamp' => strtotime($post->post_modified),
                     'type'      => 'fulfilled',
                     'icon'      => 'dashicons-yes-alt',
+                    'object_id' => (int) $post->ID,
                     'label'     => sprintf(
                         /* translators: %s: request title */
-                        __('Request fulfilled: %s — storytellers sent to client', 'the-admin-vault'),
+                        __('Shortlist sent to client: %s', 'the-admin-vault'),
                         $title
                     ),
                 ];
@@ -1411,9 +1129,10 @@ function tav_get_activity_feed(int $limit = 10): array
                     'timestamp' => strtotime($post->post_modified),
                     'type'      => 'selections',
                     'icon'      => 'dashicons-heart',
+                    'object_id' => (int) $post->ID,
                     'label'     => sprintf(
                         /* translators: 1: client name, 2: request title */
-                        __('%1$s selected storytellers for %2$s', 'the-admin-vault'),
+                        __('%1$s ranked candidates for %2$s', 'the-admin-vault'),
                         $client_name,
                         $title
                     ),
@@ -1436,9 +1155,10 @@ function tav_get_activity_feed(int $limit = 10): array
             'timestamp' => strtotime($post->post_date),
             'type'      => 'new_storyteller',
             'icon'      => 'dashicons-id-alt',
+            'object_id' => (int) $post->ID,
             'label'     => sprintf(
-                /* translators: %s: storyteller name */
-                __('New storyteller added: %s', 'the-admin-vault'),
+                /* translators: %s: creator name */
+                __('New creator added: %s', 'the-admin-vault'),
                 $post->post_title ?: __('(untitled)', 'the-admin-vault')
             ),
         ];
@@ -1699,6 +1419,15 @@ add_action('wp_ajax_tav_get_chart_data', function (): void {
  *------------------------------------------------------------*/
 function tav_render_dashboard(): void
 {
+    // Legacy ?view=fulfill links (emails, bookmarks) → brief workspace.
+    if (sanitize_key((string) ($_GET['view'] ?? '')) === 'fulfill') {
+        $req_id = (int) ($_GET['request_id'] ?? 0);
+        if ($req_id > 0 && function_exists('tav_get_dashboard_view_url')) {
+            wp_safe_redirect(tav_get_dashboard_view_url('brief-workspace', ['request_id' => $req_id]));
+            exit;
+        }
+    }
+
     // Determine the view, then check it against the §4 capability map (see
     // includes/view-access.php) before any view file is included. Hiding a
     // sidebar link is not access control.
@@ -1710,6 +1439,15 @@ function tav_render_dashboard(): void
         $allowed = tav_resolve_requested_view($requested_view);
 
         if ($allowed === '') {
+            $fallback = function_exists('tav_get_default_view_for_user')
+                ? tav_get_default_view_for_user()
+                : 'my-assignments';
+            if ($fallback !== '' && $fallback !== $requested_view && tav_user_can_view($fallback)
+                && function_exists('tav_get_dashboard_view_url')
+                && !headers_sent()) {
+                wp_safe_redirect(tav_get_dashboard_view_url($fallback));
+                exit;
+            }
             $view_denied = true;
         } else {
             $view = $allowed;
@@ -1738,7 +1476,6 @@ function tav_render_dashboard(): void
     $is_roles = 'roles' === $view;
     $is_add_teller = 'add-teller' === $view;
     $is_edit_teller = 'edit-teller' === $view;
-    $is_fulfill = 'fulfill' === $view;
     $is_settings = 'settings' === $view;
     $is_niches = 'niches' === $view;
     $is_pricing = 'pricing' === $view;
@@ -1759,6 +1496,9 @@ function tav_render_dashboard(): void
     $can_search_roster      = tav_user_can('vs_search_roster');
     $can_roster_full        = tav_user_can('vs_view_roster_full');
     $show_operations        = $can_all_briefs || $can_manage_briefs || $can_assign_researchers || $can_roster_full;
+    $show_assignments_nav   = !$can_billing
+        || (function_exists('tav_user_is_researcher') && tav_user_is_researcher())
+        || in_array('vs_reviewer', (array) wp_get_current_user()->roles, true);
 
     ?>
     <div class="tav-dashboard-wrap<?php echo tav_is_frontend_portal_context() ? ' tav-front-portal' : ''; ?>">
@@ -1820,6 +1560,7 @@ function tav_render_dashboard(): void
                             <span class="tav-nav-text"><?php esc_html_e('Dashboard', 'the-admin-vault'); ?></span>
                         </a>
                     </li>
+                    <?php if ($show_assignments_nav) : ?>
                     <li>
                         <a href="<?php echo esc_url(tav_get_dashboard_view_url('my-assignments')); ?>"
                            class="<?php echo $is_my_assignments ? 'active' : ''; ?>" title="<?php esc_attr_e('Researcher Assignments', 'the-admin-vault'); ?>">
@@ -1831,6 +1572,7 @@ function tav_render_dashboard(): void
                             <span class="tav-nav-text"><?php esc_html_e('Assignments', 'the-admin-vault'); ?></span>
                         </a>
                     </li>
+                    <?php endif; ?>
                     <?php endif; ?>
                     <?php if ($show_operations) : ?>
                     <li class="tav-sidebar-section-label tav-sidebar-section-label--inline">
@@ -1928,7 +1670,7 @@ function tav_render_dashboard(): void
                     <?php if ($can_all_briefs) : ?>
                     <li>
                         <a href="<?php echo esc_url(tav_get_dashboard_view_url('requests')); ?>"
-                           class="<?php echo $is_requests || $is_fulfill ? 'active' : ''; ?>" title="<?php esc_attr_e('Requests', 'the-admin-vault'); ?>">
+                           class="<?php echo $is_requests ? 'active' : ''; ?>" title="<?php esc_attr_e('Requests', 'the-admin-vault'); ?>">
                             <svg class="tav-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                                 <polyline points="14 2 14 8 20 8"></polyline>
@@ -1980,12 +1722,10 @@ function tav_render_dashboard(): void
                                     <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
                                 </svg>
                                 <span class="tav-nav-text"><?php esc_html_e('Notifications', 'the-admin-vault'); ?></span>
-                                <?php if ($pending_requests_count > 0): ?>
-                                    <span class="tav-nav-badge"><?php echo esc_html($pending_requests_count); ?></span>
-                                <?php endif; ?>
                             </a>
                         </li>
                         <?php endif; ?>
+                        <?php if ($can_all_briefs || $can_billing) : ?>
                         <li>
                             <a href="<?php echo esc_url(tav_get_dashboard_view_url('roles')); ?>"
                                class="<?php echo $is_roles ? 'active' : ''; ?>" title="<?php esc_attr_e('Roles & Permissions', 'the-admin-vault'); ?>">
@@ -1995,6 +1735,7 @@ function tav_render_dashboard(): void
                                 <span class="tav-nav-text"><?php esc_html_e('Roles', 'the-admin-vault'); ?></span>
                             </a>
                         </li>
+                        <?php endif; ?>
                         <?php if ($can_billing) : ?>
                         <li>
                             <a href="<?php echo esc_url(tav_get_dashboard_view_url('settings')); ?>"
@@ -2065,8 +1806,6 @@ function tav_render_dashboard(): void
                     require_once TAV_PLUGIN_DIR . 'admin/views/roles-matrix.php';
                 } elseif ($is_requests) {
                     require_once TAV_PLUGIN_DIR . 'admin/views/requests.php';
-                } elseif ($is_fulfill) {
-                    require_once TAV_PLUGIN_DIR . 'admin/views/fulfillment.php';
                 } elseif ($is_settings) {
                     require_once TAV_PLUGIN_DIR . 'admin/views/settings.php';
                 } elseif ($is_niches) {

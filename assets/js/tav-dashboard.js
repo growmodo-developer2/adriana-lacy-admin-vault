@@ -377,24 +377,6 @@ jQuery(document).ready(function ($) {
 
     tavInitRevenueChart();
 
-    // Fulfillment — Assign to Project loading state
-    const showLoading = function () {
-        const $btn = $('#tav-save-fulfillment');
-        if ($btn.length) {
-            $btn.data('loading', true);
-            $btn.find('.tav-btn-text').css('opacity', '0.5');
-            $btn.find('.tav-spinner').show();
-        }
-    };
-
-    $(document).on('click', '#tav-save-fulfillment', function () {
-        showLoading();
-    });
-
-    $(document).on('submit', '#tav-fulfillment-form', function () {
-        showLoading();
-    });
-
     // Storyteller Modal Logic
     const $modal = $('#tav-storyteller-modal');
     const $modalContent = $('#tav-modal-content');

@@ -8,20 +8,6 @@
 defined('ABSPATH') || exit;
 
 /**
- * Render a notice that the screen is a UI preview.
- */
-function tav_render_ui_shell_notice(string $spec_ref = ''): void
-{
-    $ref = $spec_ref !== '' ? ' ' . $spec_ref : '';
-    echo '<div class="tav-notice tav-notice-info tav-ui-shell-notice"><p>';
-    esc_html_e('UI preview — layout and fields per build spec. Backend logic not connected yet.', 'the-admin-vault');
-    if ($ref !== '') {
-        echo ' <span class="tav-text-muted">(' . esc_html(trim($ref)) . ')</span>';
-    }
-    echo '</p></div>';
-}
-
-/**
  * §4 roles matrix for the permissions reference screen.
  *
  * @return array<int, array{capability: string, admin: string, reviewer: string, researcher: string, client: string}>

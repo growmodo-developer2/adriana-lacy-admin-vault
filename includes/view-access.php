@@ -27,7 +27,7 @@ function tav_get_view_capability_map(): array
         'my-assignments'   => 'vs_access_operator_portal',
         'brief-workspace'  => 'vs_access_operator_portal',
         'account-settings' => 'vs_access_operator_portal',
-        'roles'            => 'vs_access_operator_portal',
+        'roles'            => 'vs_view_all_briefs',
 
         // Roster — researchers included, but the full column set is gated below.
         'storytellers'     => 'vs_search_roster',
@@ -45,7 +45,6 @@ function tav_get_view_capability_map(): array
 
         // Brief authoring and configuration.
         'create-brief'     => 'vs_manage_briefs',
-        'fulfill'          => 'vs_manage_briefs',
         'niches'           => 'vs_manage_briefs',
 
         // Assignment.
@@ -123,7 +122,51 @@ function tav_resolve_requested_view(string $requested, ?WP_User $user = null): s
         $requested = 'roles';
     }
 
+    // MVP fulfillment picker — superseded by the brief workspace (P1).
+    if ($requested === 'fulfill') {
+        $requested = 'brief-workspace';
+    }
+
     return tav_user_can_view($requested, $user) ? $requested : '';
+}
+
+/**
+ * Portal URL the user is allowed to open.
+ *
+ * Login and bookmarks often keep ?view=money (or pipeline, settings) in
+ * redirect_to. Researchers must not be left on a blank deny screen.
+ */
+function tav_coerce_portal_url_for_user(string $url, ?WP_User $user = null): string
+{
+    $user = $user ?? wp_get_current_user();
+    $path = (string) wp_parse_url($url, PHP_URL_PATH);
+    if ($path === '' || !str_contains($path, 'admin-dashboard')) {
+        return $url;
+    }
+
+    $query = [];
+    parse_str((string) (wp_parse_url($url, PHP_URL_QUERY) ?? ''), $query);
+    $view    = sanitize_key((string) ($query['view'] ?? ''));
+    $allowed = tav_resolve_requested_view($view, $user);
+    if ($allowed === '') {
+        $allowed = tav_get_default_view_for_user($user);
+    }
+    if ($allowed === '' || !tav_user_can_view($allowed, $user)) {
+        return $url;
+    }
+
+    unset($query['view']);
+    $extra = [];
+    foreach ($query as $key => $value) {
+        if (!is_scalar($value)) {
+            continue;
+        }
+        $extra[sanitize_key((string) $key)] = sanitize_text_field((string) $value);
+    }
+
+    return function_exists('tav_get_dashboard_view_url')
+        ? tav_get_dashboard_view_url($allowed, $extra)
+        : $url;
 }
 
 /**
@@ -133,9 +176,5 @@ function tav_render_view_denied_notice(string $view): void
 {
     echo '<div class="tav-notice tav-notice-error"><p>';
     esc_html_e('You do not have permission to open this screen.', 'the-admin-vault');
-    echo ' <span class="tav-text-muted">' . esc_html(sprintf(
-        /* translators: %s: capability slug */
-        __('Requires %s.', 'the-admin-vault'),
-        tav_get_view_capability($view)
-    )) . '</span></p></div>';
+    echo '</p></div>';
 }

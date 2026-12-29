@@ -29,7 +29,7 @@ if ($error) {
 <div class="tav-page-header">
     <div>
         <h1 class="tav-page-title"><?php esc_html_e('Merge Creator Records', 'the-admin-vault'); ?></h1>
-        <p class="tav-page-subtitle"><?php esc_html_e('Combine duplicate roster entries — BriefCandidate history moves to the kept record.', 'the-admin-vault'); ?></p>
+        <p class="tav-page-subtitle"><?php esc_html_e('Combine duplicate roster entries. Clearance history stays on the record you keep.', 'the-admin-vault'); ?></p>
     </div>
 </div>
 

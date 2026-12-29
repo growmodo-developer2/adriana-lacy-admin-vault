@@ -36,16 +36,22 @@ $status_defs = function_exists('tav_get_assignment_status_choices') ? tav_get_as
     <div class="tav-notice tav-notice-success"><?php esc_html_e('Capacity updated.', 'the-admin-vault'); ?></div>
 <?php endif; ?>
 
-<div class="tav-card tav-card--compact" style="margin-bottom: 1.5rem;">
+<div class="tav-card tav-card--compact tav-ux-capacity" style="margin-bottom: 1.5rem;">
     <h2 class="tav-card-title"><?php esc_html_e('Capacity', 'the-admin-vault'); ?></h2>
-    <form method="post" class="tav-inline-form">
+    <form method="post" class="tav-ux-capacity-form">
         <?php wp_nonce_field('tav_save_capacity', 'tav_capacity_nonce'); ?>
         <input type="hidden" name="view" value="my-assignments">
-        <label for="vs_researcher_capacity"><?php esc_html_e('Concurrent briefs I can take', 'the-admin-vault'); ?></label>
-        <input type="number" id="vs_researcher_capacity" name="vs_researcher_capacity" min="1" max="10" value="<?php echo esc_attr((string) $capacity); ?>">
-        <label for="vs_researcher_unavailable_until" class="tav-label-block"><?php esc_html_e('Unavailable until (optional)', 'the-admin-vault'); ?></label>
-        <input type="date" id="vs_researcher_unavailable_until" name="vs_researcher_unavailable_until" value="<?php echo esc_attr($unavailable_until); ?>">
-        <button type="submit" class="tav-btn tav-btn-secondary"><?php esc_html_e('Save', 'the-admin-vault'); ?></button>
+        <div class="tav-ux-capacity-field">
+            <label for="vs_researcher_capacity"><?php esc_html_e('Concurrent briefs I can take', 'the-admin-vault'); ?></label>
+            <input type="number" id="vs_researcher_capacity" name="vs_researcher_capacity" min="1" max="10" value="<?php echo esc_attr((string) $capacity); ?>">
+        </div>
+        <div class="tav-ux-capacity-field">
+            <label for="vs_researcher_unavailable_until"><?php esc_html_e('Unavailable until (optional)', 'the-admin-vault'); ?></label>
+            <input type="date" id="vs_researcher_unavailable_until" name="vs_researcher_unavailable_until" value="<?php echo esc_attr($unavailable_until); ?>">
+        </div>
+        <div class="tav-ux-capacity-field tav-ux-capacity-save">
+            <button type="submit" class="tav-btn tav-btn-secondary"><?php esc_html_e('Save', 'the-admin-vault'); ?></button>
+        </div>
     </form>
     <?php if (tav_researcher_is_unavailable($user_id)) : ?>
         <p class="tav-text-muted">

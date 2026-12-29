@@ -296,20 +296,47 @@ function tav_save_brief_candidate_screening(int $candidate_id, array $post, stri
         );
     }
 
-    if ($action === 'mark_screened' && function_exists('tav_audience_authenticity_is_stale') && tav_audience_authenticity_is_stale($candidate_id)) {
-        return new WP_Error(
-            'authenticity_stale',
-            __('Cannot mark as screened until the audience authenticity check is refreshed (must be within 90 days).', 'the-admin-vault')
-        );
+    $existing_block = get_field('screening_block', $candidate_id);
+    $existing_block = is_array($existing_block) ? $existing_block : [];
+
+    $auth_result = sanitize_key($post['audience_authenticity_result'] ?? '');
+    if ($auth_result === '') {
+        $auth_result = sanitize_key($existing_block['audience_authenticity_result'] ?? '');
+    }
+    $auth_date = sanitize_text_field(wp_unslash($post['audience_authenticity_date'] ?? ''));
+    if ($auth_date === '') {
+        $auth_date = sanitize_text_field($existing_block['audience_authenticity_date'] ?? '');
+    }
+    $auth_method = sanitize_text_field(wp_unslash($post['audience_authenticity_method'] ?? ''));
+    if ($auth_method === '') {
+        $auth_method = sanitize_text_field($existing_block['audience_authenticity_method'] ?? '');
     }
 
     if ($action === 'mark_screened') {
-        $auth_result = sanitize_key($post['audience_authenticity_result'] ?? '');
-        $auth_date   = sanitize_text_field(wp_unslash($post['audience_authenticity_date'] ?? ''));
+        $fit = trim(sanitize_textarea_field(wp_unslash($post['fit_rationale'] ?? '')));
+        if ($fit === '') {
+            $fit = trim((string) get_field('fit_rationale', $candidate_id));
+        }
+        if ($fit === '') {
+            return new WP_Error(
+                'fit_required',
+                __('Fit rationale is required before marking screened.', 'the-admin-vault')
+            );
+        }
+
         if ($auth_result === '' || $auth_date === '') {
             return new WP_Error(
                 'authenticity_required',
                 __('Audience authenticity result and date are required before marking screened.', 'the-admin-vault')
+            );
+        }
+
+        $freshness_days = defined('TAV_AUTHENTICITY_FRESHNESS_DAYS') ? (int) TAV_AUTHENTICITY_FRESHNESS_DAYS : 90;
+        $auth_ts        = strtotime($auth_date);
+        if (!$auth_ts || $auth_ts < strtotime('-' . $freshness_days . ' days')) {
+            return new WP_Error(
+                'authenticity_stale',
+                __('Cannot mark as screened until the audience authenticity check is refreshed (must be within 90 days).', 'the-admin-vault')
             );
         }
     }
@@ -319,15 +346,19 @@ function tav_save_brief_candidate_screening(int $candidate_id, array $post, stri
     $screening = [
         'disqualifier_checklist_version' => TAV_DISQUALIFIER_CHECKLIST_VERSION,
         'disqualifier_checked'         => wp_json_encode(array_values($checked)),
-        'audience_authenticity_result' => sanitize_key($post['audience_authenticity_result'] ?? ''),
-        'audience_authenticity_method' => sanitize_text_field(wp_unslash($post['audience_authenticity_method'] ?? '')),
-        'audience_authenticity_date'   => sanitize_text_field(wp_unslash($post['audience_authenticity_date'] ?? '')),
+        'audience_authenticity_result' => $auth_result,
+        'audience_authenticity_method' => $auth_method,
+        'audience_authenticity_date'   => $auth_date,
         'screened_by'                  => get_current_user_id(),
         'screened_on'                  => gmdate('Y-m-d H:i:s'),
     ];
 
     update_field('screening_block', $screening, $candidate_id);
-    update_field('fit_rationale', sanitize_textarea_field(wp_unslash($post['fit_rationale'] ?? '')), $candidate_id);
+
+    $fit_rationale = sanitize_textarea_field(wp_unslash($post['fit_rationale'] ?? ''));
+    if ($fit_rationale !== '') {
+        update_field('fit_rationale', $fit_rationale, $candidate_id);
+    }
 
     $interest = [
         'contact_status'     => sanitize_key($post['contact_status'] ?? ''),
@@ -542,9 +573,7 @@ function tav_reviewer_pass_brief_candidate_qa(int $candidate_id, int $request_id
  * Clearance validity window in days — §11.4.
  *
  * 90 days standard, 30 where the client declared low tolerance on any risk
- * dimension. §11.4 also shortens the window for government and political
- * clients; there is no client-type field to read yet, so that arm is not
- * implemented and a low declaration is the only trigger.
+ * dimension, or where the client organisation type is government or political (§11.4).
  */
 function tav_get_clearance_validity_days(int $request_id): int
 {
@@ -662,7 +691,16 @@ function tav_process_brief_workspace_submission(): void
                 ? tav_deliver_brief_to_client($request_id)
                 : ($action === 'release_screened_pool'
                     ? tav_release_screened_pool_to_client($request_id)
-                    : new WP_Error('invalid', __('Unknown action.', 'the-admin-vault')));
+                    : ($action === 'refresh_roster_match'
+                        ? (function () use ($request_id) {
+                            if (!function_exists('ccc_auto_match_brief_roster')) {
+                                return new WP_Error('missing', __('Roster matching is unavailable.', 'the-admin-vault'));
+                            }
+                            ccc_auto_match_brief_roster($request_id, true);
+
+                            return true;
+                        })()
+                        : new WP_Error('invalid', __('Unknown action.', 'the-admin-vault'))));
 
             if (is_wp_error($result)) {
                 $args['workspace_error'] = $result->get_error_code();

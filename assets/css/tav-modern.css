@@ -1,0 +1,352 @@
+/**
+ * Operator portal — modern overlay (forms, density, responsive).
+ * Loaded after tav-dashboard.css. Keep brand tokens; do not invent product UI.
+ */
+
+body.tav-admin-portal-page .site-footer,
+body.tav-admin-portal-page #colophon,
+body.tav-admin-portal-page .elementor-location-footer,
+body.tav-admin-portal-page .elementor-location-header,
+body.tav-admin-portal-page .elementor-location-popup {
+    display: none !important;
+}
+
+.tav-dashboard-wrap {
+    overflow-x: clip;
+}
+
+.tav-content {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-bottom: max(48px, env(safe-area-inset-bottom, 0px));
+}
+
+.tav-page-title {
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+}
+
+.tav-page-header > div {
+    min-width: 0;
+    flex: 1 1 220px;
+}
+
+.tav-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+}
+
+/* ── Focus, tap targets, readable forms ───────────────────────── */
+.tav-dashboard-wrap :focus-visible {
+    outline: 2px solid var(--tav-accent, #269EB2);
+    outline-offset: 2px;
+}
+
+.tav-dashboard-wrap a:focus:not(:focus-visible),
+.tav-dashboard-wrap button:focus:not(:focus-visible),
+.tav-dashboard-wrap input:focus:not(:focus-visible),
+.tav-dashboard-wrap select:focus:not(:focus-visible),
+.tav-dashboard-wrap textarea:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.tav-dashboard-wrap input[type="text"],
+.tav-dashboard-wrap input[type="email"],
+.tav-dashboard-wrap input[type="number"],
+.tav-dashboard-wrap input[type="url"],
+.tav-dashboard-wrap input[type="date"],
+.tav-dashboard-wrap input[type="search"],
+.tav-dashboard-wrap input[type="tel"],
+.tav-dashboard-wrap input[type="password"],
+.tav-dashboard-wrap select,
+.tav-dashboard-wrap textarea {
+    font-size: 16px !important;
+    line-height: 1.4;
+    min-height: 44px;
+    border-radius: 10px;
+    max-width: 100%;
+}
+
+.tav-dashboard-wrap textarea {
+    min-height: 112px;
+    resize: vertical;
+}
+
+.tav-dashboard-wrap input[type="checkbox"],
+.tav-dashboard-wrap input[type="radio"] {
+    width: 18px;
+    height: 18px;
+    min-height: 0;
+    accent-color: var(--tav-accent, #269EB2);
+}
+
+.tav-dashboard-wrap .tav-btn,
+.tav-dashboard-wrap .tav-btn-primary,
+.tav-dashboard-wrap .tav-btn-secondary,
+.tav-dashboard-wrap .tav-btn-cancel,
+.tav-dashboard-wrap .tav-btn-submit,
+.tav-dashboard-wrap button.tav-btn,
+.tav-dashboard-wrap a.tav-btn {
+    min-height: 44px;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-weight: 600;
+}
+
+.tav-form-group > label,
+.tav-cb-field-label,
+.tav-bc-form .tav-form-group label,
+.tav-finding-card label span {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--tav-text-primary, #0f172a);
+    letter-spacing: 0;
+}
+
+.tav-form-group .description,
+.tav-cb-panel-desc,
+.tav-cb-choice-hint,
+.tav-sublabel {
+    color: var(--tav-text-secondary, #64748b);
+    line-height: 1.45;
+}
+
+/* Workspace forms were 14px / 4px radius — match the rest of the product */
+.tav-bc-form input[type="text"],
+.tav-bc-form input[type="url"],
+.tav-bc-form input[type="date"],
+.tav-bc-form input[type="number"],
+.tav-bc-form select,
+.tav-bc-form textarea {
+    padding: 10px 14px;
+    border-radius: 10px;
+    border-color: var(--tav-border, #e2e8f0);
+    font-size: 16px;
+}
+
+.tav-bc-form .tav-form-group label {
+    margin-bottom: 6px;
+    font-size: 13px;
+}
+
+.tav-dq-item {
+    min-height: 44px;
+    align-items: center;
+    padding: 4px 0;
+}
+
+.tav-bc-section {
+    border-radius: 12px;
+}
+
+.tav-bc-row {
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.tav-bc-summary {
+    min-height: 52px;
+    padding: 14px 16px;
+    gap: 8px 12px;
+}
+
+.tav-bc-form-actions {
+    gap: 10px;
+}
+
+.tav-bc-form-actions .tav-btn {
+    flex: 1 1 auto;
+}
+
+.tav-workspace-handoff {
+    margin-bottom: 1.5rem;
+}
+
+.tav-ux-strip {
+    margin-bottom: 1.25rem;
+}
+
+.tav-pipeline-table-wrap,
+.tav-table-wrap {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+}
+
+.tav-pipeline-table th:first-child,
+.tav-pipeline-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: #fff;
+    box-shadow: 8px 0 12px -10px rgba(15, 23, 42, 0.28);
+}
+
+.tav-pipeline-table thead th:first-child {
+    z-index: 2;
+    background: #f8fafc;
+}
+
+.tav-pipeline-col-client {
+    white-space: normal;
+    min-width: 180px;
+}
+
+/* Create brief wizard */
+.tav-cb-choice-body {
+    min-height: 44px;
+}
+
+.tav-cb-step-btn {
+    min-height: 40px;
+}
+
+.tav-cb-footer {
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+}
+
+/* Modals — usable on a phone */
+.tav-modal-container,
+.tav-modal-wrap {
+    width: min(720px, calc(100vw - 24px));
+    max-height: min(88vh, calc(100dvh - 24px - env(safe-area-inset-bottom, 0px)));
+}
+
+/* Stats / money / dashboard cards */
+.tav-stats-grid,
+.tav-stat-grid,
+.tav-kpi-grid {
+    min-width: 0;
+}
+
+/* ── Breakpoints ──────────────────────────────────────────────── */
+@media (max-width: 1100px) {
+    .tav-finding-card-grid,
+    .tav-bc-conflict-row {
+        grid-template-columns: 1fr;
+    }
+
+    .tav-bc-conflict-row textarea {
+        grid-column: auto;
+    }
+}
+
+@media (max-width: 768px) {
+    .tav-front-portal .tav-content,
+    body.tav-admin-portal-page .tav-content,
+    .tav-content {
+        padding: 16px 16px max(32px, env(safe-area-inset-bottom, 0px));
+    }
+
+    .tav-page-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+
+    .tav-header-actions,
+    .tav-page-header .tav-btn,
+    .tav-page-header .tav-btn-primary {
+        width: 100%;
+    }
+
+    .tav-header-actions .tav-btn,
+    .tav-header-actions .tav-btn-primary,
+    .tav-header-actions a {
+        width: 100%;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .tav-card {
+        padding: 16px;
+        border-radius: 14px;
+    }
+
+    .tav-ux-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .tav-bc-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .tav-bc-form-actions {
+        flex-direction: column;
+    }
+
+    .tav-bc-form-actions .tav-btn {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .tav-cb-footer,
+    .tav-form-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .tav-cb-footer .tav-btn,
+    .tav-form-actions .tav-btn,
+    .tav-form-actions .tav-btn-cancel,
+    .tav-form-actions .tav-btn-submit {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .tav-cb-footer-spacer {
+        display: none;
+    }
+
+    .tav-filter-bar,
+    .tav-requests-toolbar,
+    .tav-storytellers-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .tav-filter-bar input,
+    .tav-filter-bar select,
+    .tav-filter-bar .tav-btn,
+    .tav-requests-search-form {
+        width: 100%;
+        max-width: none;
+    }
+
+    .tav-modal-container,
+    .tav-modal-wrap {
+        top: auto;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        transform: none;
+        width: 100%;
+        max-width: none;
+        max-height: min(92dvh, calc(100dvh - env(safe-area-inset-top, 0px)));
+        border-radius: 16px 16px 0 0;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    .tav-workspace-legend {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+    }
+}
+
+@media (max-width: 480px) {
+    .tav-ux-strip {
+        grid-template-columns: 1fr;
+    }
+
+    .tav-page-title {
+        font-size: 22px;
+    }
+
+    .tav-pipeline-board {
+        grid-template-columns: repeat(8, minmax(200px, 1fr));
+        gap: 10px;
+    }
+}

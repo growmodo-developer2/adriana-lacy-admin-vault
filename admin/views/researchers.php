@@ -18,7 +18,7 @@ $researchers = function_exists('tav_get_researcher_load_rows') ? tav_get_researc
 <div class="tav-page-header">
     <div>
         <h1 class="tav-page-title"><?php esc_html_e('Researchers', 'the-admin-vault'); ?></h1>
-        <p class="tav-page-subtitle"><?php esc_html_e('Assignments, capacity vs load, turnaround per stage, QA return rate.', 'the-admin-vault'); ?></p>
+        <p class="tav-page-subtitle"><?php esc_html_e('Capacity, load, turnaround, and QA return rate per researcher.', 'the-admin-vault'); ?></p>
     </div>
 </div>
 
@@ -38,7 +38,6 @@ $researchers = function_exists('tav_get_researcher_load_rows') ? tav_get_researc
                     <th><?php esc_html_e('QA return rate', 'the-admin-vault'); ?></th>
                     <th><?php esc_html_e('Quality score', 'the-admin-vault'); ?></th>
                     <th><?php esc_html_e('Availability', 'the-admin-vault'); ?></th>
-                    <th></th>
                 </tr>
             </thead>
             <tbody>
@@ -64,9 +63,6 @@ $researchers = function_exists('tav_get_researcher_load_rows') ? tav_get_researc
                         <td><?php echo esc_html($r['qa_returns']); ?></td>
                         <td><?php echo esc_html($r['quality_score'] ?? '—'); ?></td>
                         <td><span class="tav-status-pill tav-status-<?php echo esc_attr($badge); ?>"><?php echo esc_html($label); ?></span></td>
-                        <td>
-                            <a href="<?php echo esc_url(tav_get_dashboard_view_url('my-assignments')); ?>" class="tav-btn tav-btn-secondary tav-btn-sm"><?php esc_html_e('Assignments', 'the-admin-vault'); ?></a>
-                        </td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>

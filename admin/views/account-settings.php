@@ -86,8 +86,8 @@ if (
 ?>
 <div class="tav-page-header tav-account-settings-header">
     <p class="tav-breadcrumb"><?php esc_html_e('Account', 'the-admin-vault'); ?> &rsaquo; <?php echo esc_html($tabs[$settings_tab]); ?></p>
-    <h1 class="tav-page-title"><?php esc_html_e('Account Settings', 'client-command-center'); ?></h1>
-    <p class="tav-page-subtitle"><?php esc_html_e('Manage your account preferences and security here.', 'client-command-center'); ?></p>
+    <h1 class="tav-page-title"><?php esc_html_e('Account settings', 'the-admin-vault'); ?></h1>
+    <p class="tav-page-subtitle"><?php esc_html_e('Your profile and password for this operator account.', 'the-admin-vault'); ?></p>
 </div>
 
 <div class="tav-admin-account-wrap ccc-admin-account-settings">

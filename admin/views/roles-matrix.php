@@ -29,12 +29,12 @@ $roles = [
 </div>
 
 <div class="tav-card" style="margin-bottom: 1.5rem;">
-    <h2 class="tav-card-title"><?php esc_html_e('WordPress roles', 'the-admin-vault'); ?></h2>
+    <h2 class="tav-card-title"><?php esc_html_e('Who can sign in', 'the-admin-vault'); ?></h2>
     <ul class="tav-role-list">
-        <li><code>administrator</code> — <?php esc_html_e('Full admin access', 'the-admin-vault'); ?></li>
-        <li><code>vs_reviewer</code> — <?php esc_html_e('Reviewer / QA — pass or return clearance', 'the-admin-vault'); ?></li>
-        <li><code>vs_researcher</code> — <?php esc_html_e('Researcher — assignments, workspace, roster search (no bulk export)', 'the-admin-vault'); ?></li>
-        <li><code>um_client</code> — <?php esc_html_e('Client user — own briefs, ranked selection, cleared delivery', 'the-admin-vault'); ?></li>
+        <li><strong><?php esc_html_e('Administrator', 'the-admin-vault'); ?></strong> — <?php esc_html_e('Full admin access', 'the-admin-vault'); ?></li>
+        <li><strong><?php esc_html_e('Reviewer / QA', 'the-admin-vault'); ?></strong> — <?php esc_html_e('Pass or return clearance', 'the-admin-vault'); ?></li>
+        <li><strong><?php esc_html_e('Researcher', 'the-admin-vault'); ?></strong> — <?php esc_html_e('Assignments, workspace, and roster search (no bulk export)', 'the-admin-vault'); ?></li>
+        <li><strong><?php esc_html_e('Client', 'the-admin-vault'); ?></strong> — <?php esc_html_e('Own briefs, ranked selection, and cleared delivery', 'the-admin-vault'); ?></li>
     </ul>
 </div>
 

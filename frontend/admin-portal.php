@@ -229,6 +229,14 @@ function tav_enqueue_admin_portal_assets(): void
         TAV_VERSION
     );
 
+    $modern_path = TAV_PLUGIN_DIR . 'assets/css/tav-modern.css';
+    wp_enqueue_style(
+        'tav-modern',
+        TAV_PLUGIN_URL . 'assets/css/tav-modern.css',
+        ['tav-dashboard', 'tav-admin-portal'],
+        file_exists($modern_path) ? (string) filemtime($modern_path) : TAV_VERSION
+    );
+
     wp_enqueue_style(
         'tav-google-fonts-portal',
         'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap',
@@ -265,6 +273,9 @@ function tav_enqueue_admin_portal_assets(): void
     );
 
     $view = sanitize_key($_GET['view'] ?? 'dashboard');
+    if (in_array($view, ['add-teller', 'edit-teller'], true) && function_exists('tav_enqueue_storyteller_form_assets')) {
+        tav_enqueue_storyteller_form_assets();
+    }
     if ($view === 'brief-workspace') {
         wp_enqueue_script(
             'tav-workspace-findings',
@@ -287,6 +298,14 @@ function tav_enqueue_admin_portal_assets(): void
                 CCC_PLUGIN_URL . 'assets/css/dashboard.css',
                 ['tav-dashboard'],
                 CCC_VERSION
+            );
+
+            $ccc_modern = CCC_PLUGIN_DIR . 'assets/css/ccc-modern.css';
+            wp_enqueue_style(
+                'ccc-modern',
+                CCC_PLUGIN_URL . 'assets/css/ccc-modern.css',
+                ['ccc-dashboard-admin-account'],
+                file_exists($ccc_modern) ? (string) filemtime($ccc_modern) : CCC_VERSION
             );
         }
 
@@ -398,7 +417,7 @@ function tav_admin_portal_hide_page_title(bool $show): bool
 add_filter('hello_elementor_page_title', 'tav_admin_portal_hide_page_title');
 
 /**
- * Process dashboard POST actions on the front-end portal (fulfillment, etc.).
+ * Process dashboard POST actions on the front-end portal (brief workspace, assignments, etc.).
  */
 function tav_admin_portal_handle_post_actions(): void
 {
@@ -410,9 +429,6 @@ function tav_admin_portal_handle_post_actions(): void
         return;
     }
 
-    if (function_exists('tav_process_fulfillment_submission')) {
-        tav_process_fulfillment_submission();
-    }
     if (function_exists('tav_process_assignment_actions')) {
         tav_process_assignment_actions();
     }
@@ -421,6 +437,9 @@ function tav_admin_portal_handle_post_actions(): void
     }
     if (function_exists('tav_process_create_brief_submission')) {
         tav_process_create_brief_submission();
+    }
+    if (function_exists('tav_handle_storyteller_form_submission')) {
+        tav_handle_storyteller_form_submission();
     }
 }
 add_action('template_redirect', 'tav_admin_portal_handle_post_actions', 0);
@@ -482,7 +501,7 @@ function tav_admin_portal_render_full_page(): void
 <html <?php language_attributes(); ?>>
 <head>
     <meta charset="<?php bloginfo('charset'); ?>">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <?php wp_head(); ?>
 </head>
 <body <?php body_class('tav-admin-portal-page'); ?>>

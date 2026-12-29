@@ -3164,8 +3164,8 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-search-input-wrap .tav-searc
 }
 
 /* Column widths */
-.tav-requests-table .tav-col-project { width: 25%; }
-.tav-requests-table .tav-col-client { width: 15%; }
+.tav-requests-table .tav-col-project { width: 24%; }
+.tav-requests-table .tav-col-client { width: 18%; }
 .tav-requests-table .tav-col-status { width: 18%; min-width: var(--tav-col-status-min); }
 .tav-requests-table .tav-col-submitted { width: 12%; }
 .tav-requests-table .tav-col-due { width: 10%; }
@@ -3223,7 +3223,6 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-search-input-wrap .tav-searc
 
 /* Client cell ellipsis */
 .tav-col-client {
-    max-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -3433,13 +3432,13 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-search-input-wrap .tav-searc
     color: #fff;
 }
 
-/* Action: Continue Vetting (in_vetting) - Light Blue */
+/* Action: Continue / Open workspace — teal */
 .tav-action-continue-vetting {
-    background: #0284c7;
+    background: var(--tav-accent, #269EB2);
     color: #fff;
 }
 .tav-action-continue-vetting:hover {
-    background: #0369a1;
+    background: #1d7f90;
     color: #fff;
 }
 
@@ -3724,6 +3723,24 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-search-input-wrap .tav-searc
     grid-template-columns: 1fr 1fr 1fr 1fr;
 }
 
+/* A checkbox that sits in a labelled form group beside text inputs. */
+.tav-checkbox-inline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font-size: 14px;
+    font-weight: 400;
+    cursor: pointer;
+}
+
+.tav-checkbox-inline input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    flex: 0 0 auto;
+}
+
 .tav-form-row--5col {
     grid-template-columns: 1fr 1fr 1fr 0.8fr 1.2fr;
 }
@@ -3798,6 +3815,100 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-search-input-wrap .tav-searc
 
 .tav-form-row .tav-form-group {
     margin-bottom: 0;
+}
+
+/* Creator add/edit — sectioned form */
+.tav-st-form-header {
+    margin: 0 0 20px;
+}
+
+.tav-st-form-header .tav-form-title {
+    margin-bottom: 8px;
+}
+
+.tav-st-form .tav-st-section {
+    padding: 0 0 28px;
+    margin: 0 0 28px;
+    border-bottom: 1px solid var(--tav-border);
+}
+
+.tav-st-form .tav-st-section:last-of-type {
+    border-bottom: none;
+    margin-bottom: 0;
+}
+
+.tav-st-card {
+    padding: 16px;
+    margin-bottom: 12px;
+    border: 1px solid var(--tav-border);
+    border-radius: 12px;
+    background: #f8fafc;
+}
+
+.tav-st-card-remove {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    transform: none;
+}
+
+.tav-st-normalized {
+    margin: 10px 0 0;
+}
+
+.tav-st-averages {
+    margin-top: 20px;
+}
+
+.tav-st-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.tav-st-toggle input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--tav-accent);
+}
+
+.tav-st-invalid > label,
+.tav-st-invalid > .tav-cb-field-label {
+    color: #b91c1c;
+}
+
+.tav-st-form-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 8px -32px 0;
+    padding: 16px 32px;
+    background: #fff;
+    border-top: 1px solid var(--tav-border);
+    box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.04);
+}
+
+.tav-st-form #tav-storyteller-submit:disabled {
+    opacity: 0.65;
+    cursor: wait;
+    transform: none;
+}
+
+@media (max-width: 768px) {
+    .tav-st-form-actions {
+        margin-left: -20px;
+        margin-right: -20px;
+        padding: 16px 20px;
+    }
+
+    .tav-st-card-remove {
+        right: 8px;
+    }
 }
 
 /* Extra spacing after name row before profile image */
@@ -4329,12 +4440,12 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-tags-input-wrap > input.tav-
     margin-left: 4px;
 }
 
-.tav-cell-email-col {
-    max-width: 180px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    display: inline-block;
+.tav-clients-table .tav-cell-email-col {
+    display: block;
+    max-width: 220px;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--tav-text-muted);
 }
 
 /* Status Pill */
@@ -7019,7 +7130,8 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-storyteller-form-panel .tav-
     width: 10px;
     height: 10px;
     border-radius: 2px;
-    margin-right: 4px;
+    flex-shrink: 0;
+    overflow: hidden;
     vertical-align: middle;
 }
 
@@ -7032,8 +7144,26 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-storyteller-form-panel .tav-
 }
 
 .tav-workspace-legend {
-    margin-top: 0.75rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 20px;
+    margin: 0 0 1.25rem;
     font-size: 12px;
+    line-height: 1.45;
+}
+
+.tav-workspace-legend-item {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+
+.tav-workspace-legend-label {
+    font-weight: 650;
+    color: #0f172a;
 }
 
 .tav-bc-section h3,
@@ -7151,8 +7281,19 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-storyteller-form-panel .tav-
     overflow-x: auto;
 }
 
+.tav-pipeline-table-card {
+    margin-top: 1.5rem;
+}
+
 .tav-pipeline-table {
     font-size: 13px;
+    min-width: 1180px;
+}
+
+.tav-pipeline-col-client {
+    min-width: 220px;
+    max-width: none;
+    white-space: nowrap;
 }
 
 .tav-pipeline-row--overdue {
@@ -8044,10 +8185,12 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-storyteller-form-panel .tav-
 /* Pipeline board */
 .tav-pipeline-board {
     display: grid;
-    grid-template-columns: repeat(8, minmax(200px, 1fr));
+    grid-template-columns: repeat(8, minmax(220px, 1fr));
     gap: 12px;
     overflow-x: auto;
-    padding-bottom: 8px;
+    padding-bottom: 12px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
 }
 
 .tav-pipeline-col {
@@ -8056,6 +8199,7 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-storyteller-form-panel .tav-
     border-radius: 12px;
     padding: 12px;
     min-width: 220px;
+    scroll-snap-align: start;
 }
 
 .tav-pipeline-col-head {
@@ -8095,14 +8239,19 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-storyteller-form-panel .tav-
     margin: 0 0 4px;
     font-size: 14px;
     font-weight: 650;
-    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: break-word;
 }
 
 .tav-pipeline-card-client {
     margin: 0 0 8px;
     font-size: 13px;
     color: var(--tav-text-primary);
-    overflow-wrap: anywhere;
+    overflow: visible;
+    white-space: normal;
 }
 
 .tav-pipeline-card-meta {
@@ -8149,13 +8298,319 @@ body.tav-admin-portal-page .tav-dashboard-wrap .tav-storyteller-form-panel .tav-
 
 @media (max-width: 1100px) {
     .tav-pipeline-board {
-        grid-template-columns: repeat(3, minmax(220px, 1fr));
+        grid-template-columns: repeat(8, minmax(220px, 1fr));
     }
 }
 
 @media (max-width: 700px) {
-    .tav-pipeline-board,
     .tav-finding-card-grid {
         grid-template-columns: 1fr;
     }
+}
+
+.tav-ux-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+}
+
+.tav-ux-stat {
+    background: #fff;
+    border: 1px solid var(--tav-border, #e2e8f0);
+    border-radius: 12px;
+    padding: 12px 14px;
+    min-width: 0;
+}
+
+.tav-ux-stat-label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--tav-text-muted, #64748b);
+}
+
+.tav-ux-stat-value {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #0f172a;
+    overflow-wrap: anywhere;
+}
+
+.tav-ux-capacity-form {
+    display: grid;
+    grid-template-columns: minmax(160px, 1fr) minmax(180px, 1fr) auto;
+    gap: 12px 16px;
+    align-items: end;
+}
+
+.tav-ux-capacity-field label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.tav-ux-capacity-field input {
+    width: 100%;
+    max-width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--tav-border, #e2e8f0);
+    border-radius: 8px;
+}
+
+.tav-ux-capacity-save .tav-btn {
+    white-space: nowrap;
+}
+
+.tav-pipeline-board {
+    overflow-x: auto;
+    padding-bottom: 12px;
+    scroll-snap-type: x proximity;
+}
+
+.tav-pipeline-col {
+    scroll-snap-align: start;
+}
+
+.tav-empty-state {
+    padding: 2rem 1.25rem;
+    background: #fff;
+    border: 1px solid var(--tav-border, #e2e8f0);
+    border-radius: 14px;
+    text-align: center;
+    font-style: normal;
+    color: #64748b;
+}
+
+.tav-bc-summary {
+    cursor: pointer;
+}
+
+@media (max-width: 800px) {
+    .tav-ux-capacity-form {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Portal-scoped overrides: Hello Elementor paints buttons/links magenta (#c36). */
+.tav-dashboard-wrap button.tav-search-submit,
+.tav-dashboard-wrap button.tav-filters-toggle,
+.tav-dashboard-wrap button.tav-filters-btn,
+.tav-dashboard-wrap button.tav-action-view-brief,
+.tav-dashboard-wrap button.tav-action-view-report,
+.tav-dashboard-wrap button.tav-action-view-archived,
+.tav-dashboard-wrap button.tav-action-awaiting {
+    color: #1e293b !important;
+    border: 1px solid #e2e8f0 !important;
+    background: #fff !important;
+}
+
+.tav-dashboard-wrap button.tav-search-submit:hover,
+.tav-dashboard-wrap button.tav-filters-toggle:hover,
+.tav-dashboard-wrap button.tav-filters-toggle.active,
+.tav-dashboard-wrap button.tav-filters-btn:hover {
+    color: var(--tav-accent, #269EB2) !important;
+    border-color: var(--tav-accent, #269EB2) !important;
+    background: #f8fafc !important;
+}
+
+.tav-dashboard-wrap .tav-sort-icon {
+    display: none;
+}
+
+.tav-requests-table {
+    min-width: 760px;
+}
+
+.tav-requests-table thead th.tav-col-actions,
+.tav-requests-table tbody td.tav-col-actions {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    background: #fff;
+    box-shadow: -8px 0 12px -10px rgba(15, 23, 42, 0.18);
+}
+
+.tav-requests-table thead th.tav-col-actions {
+    background: #f8fafc;
+}
+
+.tav-requests-table tbody tr:hover td.tav-col-actions {
+    background: #f8fafc;
+}
+
+.tav-content-column a:not(.tav-btn):not(.tav-action-btn):not(.tav-filter-tab):not(.tav-fulfillment-view-btn):not(.tav-panel-link):not(.tav-notif-action):not(.tav-admin-account-tab):not(.tav-admin-account-signout) {
+    color: var(--tav-text-primary, #0f172a);
+}
+
+.tav-content-column a:not(.tav-btn):not(.tav-action-btn):not(.tav-filter-tab):not(.tav-fulfillment-view-btn):not(.tav-panel-link):not(.tav-notif-action):not(.tav-admin-account-tab):not(.tav-admin-account-signout):hover {
+    color: var(--tav-accent, #269EB2);
+}
+
+.tav-content-column .tav-btn-primary,
+.tav-content-column a.tav-btn-primary,
+.tav-content-column button.tav-btn-primary {
+    color: #fff !important;
+    background: var(--tav-accent, #269EB2) !important;
+    border-color: var(--tav-accent, #269EB2) !important;
+}
+
+.tav-content-column .tav-btn-secondary,
+.tav-content-column a.tav-btn-secondary,
+.tav-content-column button.tav-btn-secondary {
+    color: #334155 !important;
+    background: #fff !important;
+    border: 1px solid #e2e8f0 !important;
+}
+
+.tav-filter-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.tav-filter-tab {
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid #e2e8f0;
+    background: #fff;
+    color: #334155 !important;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none !important;
+}
+
+.tav-filter-tab:hover {
+    border-color: var(--tav-accent, #269EB2);
+    color: var(--tav-accent, #269EB2) !important;
+}
+
+.tav-filter-tab.is-active {
+    background: var(--tav-accent, #269EB2);
+    border-color: var(--tav-accent, #269EB2);
+    color: #fff !important;
+}
+
+.tav-dashboard-wrap button.tav-chart-btn {
+    color: #475569 !important;
+    background: #fff !important;
+    border: 1px solid #e2e8f0 !important;
+}
+
+.tav-dashboard-wrap button.tav-chart-btn:hover {
+    color: var(--tav-accent, #269EB2) !important;
+    border-color: var(--tav-accent, #269EB2) !important;
+}
+
+.tav-dashboard-wrap button.tav-chart-btn.tav-chart-active {
+    color: #fff !important;
+    background: var(--tav-accent, #269EB2) !important;
+    border-color: var(--tav-accent, #269EB2) !important;
+}
+
+.tav-dashboard-wrap button.tav-email-pill-tab {
+    color: #475569 !important;
+    background: #f8fafc !important;
+    border: 1px solid transparent !important;
+}
+
+.tav-dashboard-wrap button.tav-email-pill-tab:hover {
+    color: var(--tav-accent, #269EB2) !important;
+    background: #f1f5f9 !important;
+}
+
+.tav-dashboard-wrap button.tav-email-pill-tab.is-active {
+    color: #fff !important;
+    background: var(--tav-accent, #269EB2) !important;
+    border-color: var(--tav-accent, #269EB2) !important;
+}
+
+.tav-content-column a.tav-admin-account-tab {
+    color: var(--tav-accent, #269EB2) !important;
+    background: #f8fafc !important;
+    text-decoration: none !important;
+}
+
+.tav-content-column a.tav-admin-account-tab.is-active {
+    color: #fff !important;
+    background: var(--tav-accent, #269EB2) !important;
+}
+
+.tav-content-column a.tav-admin-account-signout {
+    color: var(--tav-accent, #269EB2) !important;
+}
+
+.tav-content-column a.tav-btn-outline,
+.tav-content-column .tav-btn-outline {
+    color: #334155 !important;
+    background: #fff !important;
+    border: 1px solid #e2e8f0 !important;
+}
+
+.tav-content-column a.tav-fulfillment-view-btn {
+    color: #fff !important;
+    background: var(--tav-accent, #269EB2) !important;
+    text-decoration: none !important;
+}
+
+.tav-content-column a.tav-panel-link,
+.tav-content-column a.tav-notif-action,
+.tav-content-column a.tav-notif-stat-action {
+    color: var(--tav-accent, #269EB2) !important;
+}
+
+.tav-roles-matrix,
+.tav-researchers-table {
+    min-width: 720px;
+}
+
+.tav-empty-inline {
+    display: block;
+    padding: 1.25rem 0.25rem;
+    color: #64748b;
+    font-style: normal;
+}
+
+.tav-legacy-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 0 0 1.5rem;
+    padding: 16px 20px;
+    background: #f0fdfa;
+    border: 1px solid #99f6e4;
+    border-radius: 12px;
+}
+
+.tav-legacy-banner-title {
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.tav-legacy-banner-copy {
+    margin: 0;
+    font-size: 13px;
+    color: #475569;
+}
+
+.tav-ux-stat-value {
+    line-height: 1.3;
+}
+
+.tav-dashboard-wrap .tav-panel-footer a {
+    color: var(--tav-accent, #269EB2) !important;
 }

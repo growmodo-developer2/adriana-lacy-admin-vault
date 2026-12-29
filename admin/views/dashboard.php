@@ -91,13 +91,13 @@ $exceptions_url = tav_get_dashboard_view_url('exceptions');
                 <a href="<?php echo esc_url($requests_url); ?>" class="tav-panel-link"><?php esc_html_e('View all', 'the-admin-vault'); ?></a>
             </div>
             <?php if (empty($pending_fulfillment)): ?>
-                <p class="tav-empty-state"><?php esc_html_e('No requests pending fulfillment.', 'the-admin-vault'); ?></p>
+                <div class="tav-empty-state"><p><?php esc_html_e('No briefs waiting on the team.', 'the-admin-vault'); ?></p></div>
             <?php else: ?>
                 <?php
                 $tav_fulfillment_status_pills = [
                     'paid'       => ['label' => __('Paid', 'the-admin-vault'),        'fg' => '#0369a1', 'bg' => '#e0f2fe'],
-                    'in_vetting' => ['label' => __('In Vetting', 'the-admin-vault'),  'fg' => '#92400e', 'bg' => '#fef3c7'],
-                    'matching'   => ['label' => __('Matching', 'the-admin-vault'),    'fg' => '#3730a3', 'bg' => '#e0e7ff'],
+                    'in_vetting' => ['label' => __('Screening', 'the-admin-vault'),  'fg' => '#92400e', 'bg' => '#fef3c7'],
+                    'matching'   => ['label' => __('Screening', 'the-admin-vault'),    'fg' => '#3730a3', 'bg' => '#e0e7ff'],
                 ];
                 ?>
                 <ul class="tav-fulfillment-list">
@@ -119,8 +119,8 @@ $exceptions_url = tav_get_dashboard_view_url('exceptions');
                                     <span class="tav-pill tav-fulfillment-pill" style="--pill-fg:<?php echo esc_attr($pill['fg']); ?>;--pill-bg:<?php echo esc_attr($pill['bg']); ?>;"><?php echo esc_html($pill['label']); ?></span>
                                 </p>
                             </div>
-                            <a href="<?php echo esc_url(tav_get_dashboard_view_url('fulfill', ['request_id' => (int) $item['id']])); ?>" class="tav-fulfillment-view-btn">
-                                <?php esc_html_e('View', 'the-admin-vault'); ?>
+                            <a href="<?php echo esc_url(tav_get_dashboard_view_url('brief-workspace', ['request_id' => (int) $item['id']])); ?>" class="tav-fulfillment-view-btn">
+                                <?php esc_html_e('Open workspace', 'the-admin-vault'); ?>
                             </a>
                         </li>
                     <?php endforeach; ?>
@@ -158,7 +158,7 @@ $exceptions_url = tav_get_dashboard_view_url('exceptions');
                     <?php endforeach; ?>
                 </ul>
             <?php else: ?>
-                <div class="tav-empty"><?php esc_html_e('No activity yet.', 'the-admin-vault'); ?></div>
+                <div class="tav-empty-state"><?php esc_html_e('No recent activity.', 'the-admin-vault'); ?></div>
             <?php endif; ?>
         </div>
 
@@ -178,7 +178,14 @@ $exceptions_url = tav_get_dashboard_view_url('exceptions');
                         }
                         $initials = tav_get_initials($post->post_title);
                         $thumb_id = get_post_thumbnail_id($post->ID);
-                        ?>
+                        $creator_url = tav_get_dashboard_view_url('edit-teller', ['post_id' => (int) $post->ID]);
+                        $location = '';
+                        if (function_exists('get_field')) {
+                            $city    = trim((string) get_field('city', $post->ID));
+                            $country = trim((string) get_field('country', $post->ID));
+                            $location = $city !== '' ? $city : $country;
+                        }
+                    ?>
                         <li>
                             <div class="tav-st-avatar">
                                 <?php if ($thumb_id):
@@ -189,16 +196,16 @@ $exceptions_url = tav_get_dashboard_view_url('exceptions');
                             </div>
                             <div class="tav-st-info">
                                 <p class="tav-st-name">
-                                    <a href="<?php echo esc_url(get_edit_post_link($post->ID)); ?>"><?php echo esc_html($post->post_title); ?></a>
+                                    <a href="<?php echo esc_url($creator_url); ?>"><?php echo esc_html($post->post_title); ?></a>
                                 </p>
-                                <p class="tav-st-location"><?php echo esc_html(function_exists('get_field') ? (get_field('private_contact', $post->ID) ?: __('No contact', 'the-admin-vault')) : __('No contact', 'the-admin-vault')); ?></p>
+                                <p class="tav-st-location"><?php echo esc_html($location !== '' ? $location : '—'); ?></p>
                             </div>
                             <span class="tav-st-metrics"><?php echo esc_html(tav_format_metric($metrics)); ?></span>
                         </li>
                     <?php endforeach; ?>
                 </ul>
             <?php else: ?>
-                <div class="tav-empty"><?php esc_html_e('No storytellers yet.', 'the-admin-vault'); ?></div>
+                <div class="tav-empty-state"><?php esc_html_e('No creators on the roster yet.', 'the-admin-vault'); ?></div>
             <?php endif; ?>
             <div class="tav-panel-footer">
                 <a href="<?php echo esc_url($storytellers_url); ?>"><?php esc_html_e('Open roster', 'the-admin-vault'); ?></a>

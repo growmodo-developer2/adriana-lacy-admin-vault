@@ -61,7 +61,7 @@ $faq_items[] = ['question' => '', 'answer' => ''];
                         <input type="text" class="tav-email-input" name="ccc_pricing[tiers][<?php echo esc_attr($key); ?>][price_suffix]" value="<?php echo esc_attr($tier['price_suffix'] ?? ''); ?>">
                     </div>
                     <div class="tav-email-field">
-                        <label class="tav-email-field-label"><?php esc_html_e('Storytellers', 'the-admin-vault'); ?></label>
+                        <label class="tav-email-field-label"><?php esc_html_e('Creators in the record', 'the-admin-vault'); ?></label>
                         <input type="text" class="tav-email-input" name="ccc_pricing[tiers][<?php echo esc_attr($key); ?>][storytellers]" value="<?php echo esc_attr($tier['storytellers'] ?? ''); ?>">
                     </div>
                     <div class="tav-email-field">

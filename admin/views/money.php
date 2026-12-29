@@ -41,7 +41,7 @@ $ageing = function_exists('tav_get_money_ageing_rows') ? tav_get_money_ageing_ro
 <section class="tav-card">
     <h2 class="tav-card-title"><?php esc_html_e('Awaiting payment — ageing buckets', 'the-admin-vault'); ?></h2>
     <?php if (empty($ageing)) : ?>
-        <p class="tav-empty-inline"><?php esc_html_e('None', 'the-admin-vault'); ?></p>
+        <div class="tav-empty-state"><p><?php esc_html_e('No outstanding payments in the ageing buckets.', 'the-admin-vault'); ?></p></div>
     <?php else : ?>
         <div class="tav-table-wrap">
             <table class="tav-table">
@@ -56,7 +56,7 @@ $ageing = function_exists('tav_get_money_ageing_rows') ? tav_get_money_ageing_ro
                 <tbody>
                     <?php foreach ($ageing as $row) : ?>
                         <tr>
-                            <td><?php echo esc_html($row['client']); ?></td>
+                            <td><?php echo esc_html($row['client'] !== '' ? $row['client'] : '—'); ?></td>
                             <td><?php echo esc_html($row['brief']); ?></td>
                             <td><?php echo esc_html($row['amount']); ?></td>
                             <td><span class="tav-payment-pill tav-payment-outstanding"><?php echo esc_html($row['bucket']); ?></span></td>

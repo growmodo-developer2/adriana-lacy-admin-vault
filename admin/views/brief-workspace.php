@@ -60,6 +60,7 @@ $workspace_saved_labels = [
     'qa_pass'               => __('QA decision recorded.', 'the-admin-vault'),
     'qa_return'             => __('Clearance returned to researcher.', 'the-admin-vault'),
     'release_screened_pool' => __('Screened pool released — the client has been emailed to rank.', 'the-admin-vault'),
+    'refresh_roster_match'  => __('Roster matches refreshed for this brief.', 'the-admin-vault'),
     'deliver_brief'         => __('Clearance record delivered to the client.', 'the-admin-vault'),
     'outreach_logged'       => __('Outreach attempt logged.', 'the-admin-vault'),
 ];
@@ -84,6 +85,21 @@ $screened_count  = count(tav_get_brief_candidate_ids_at_stage($request_id, 'scre
             &middot; <span class="tav-status-pill tav-status-<?php echo esc_attr($display['badge']); ?>"><?php echo esc_html($display['label']); ?></span>
         </p>
     </div>
+    <?php
+    // §4 lets admins and reviewers rank for a client who has gone quiet. The
+    // screened view they rank in is the client's own, opened by brief.
+    $can_rank_for_client = function_exists('ccc_user_can_rank_brief')
+        && ccc_user_can_rank_brief($request_id)
+        && function_exists('ccc_brief_ranking_is_open')
+        && ccc_brief_ranking_is_open($request_id);
+    if ($can_rank_for_client && function_exists('ccc_rank_candidates_page_url')) :
+        ?>
+        <div class="tav-page-header-actions">
+            <a class="tav-btn tav-btn-secondary" href="<?php echo esc_url(ccc_rank_candidates_page_url($request_id)); ?>">
+                <?php esc_html_e('Rank for client', 'the-admin-vault'); ?>
+            </a>
+        </div>
+    <?php endif; ?>
 </div>
 
 <?php if (!empty($_GET['workspace_saved'])) :
@@ -108,81 +124,86 @@ $screened_count  = count(tav_get_brief_candidate_ids_at_stage($request_id, 'scre
     <div class="tav-notice tav-notice-warning"><p><?php esc_html_e('Editing is locked while this brief awaits internal QA. A reviewer must pass or return clearance work.', 'the-admin-vault'); ?></p></div>
 <?php endif; ?>
 
-<div class="tav-card tav-card--compact tav-workspace-meta" style="margin-bottom: 1.5rem;">
-    <h2 class="tav-card-title"><?php esc_html_e('Assignment', 'the-admin-vault'); ?></h2>
-    <dl class="tav-dl-inline">
-        <dt><?php esc_html_e('Researcher', 'the-admin-vault'); ?></dt>
-        <dd><?php
+<div class="tav-ux-strip">
+    <div class="tav-ux-stat">
+        <span class="tav-ux-stat-label"><?php esc_html_e('Researcher', 'the-admin-vault'); ?></span>
+        <span class="tav-ux-stat-value"><?php
             $rid = (int) ($assignment['researcher_id'] ?? 0);
             echo $rid > 0 ? esc_html(get_userdata($rid)->display_name ?? ('#' . $rid)) : '—';
-        ?></dd>
-        <dt><?php esc_html_e('Assignment status', 'the-admin-vault'); ?></dt>
-        <dd><?php
+        ?></span>
+    </div>
+    <div class="tav-ux-stat">
+        <span class="tav-ux-stat-label"><?php esc_html_e('Assignment', 'the-admin-vault'); ?></span>
+        <span class="tav-ux-stat-value"><?php
             $choices = tav_get_assignment_status_choices();
             $ast = (string) ($assignment['assignment_status'] ?? '');
-            echo esc_html($choices[$ast] ?? $ast);
-        ?></dd>
-        <?php if (function_exists('ccc_get_brief_stage_due_display')) : ?>
-        <dt><?php esc_html_e('Stage due', 'the-admin-vault'); ?></dt>
-        <dd><?php echo esc_html(ccc_get_brief_stage_due_display($request_id)); ?>
+            echo esc_html($choices[$ast] ?? ($ast !== '' ? $ast : '—'));
+        ?></span>
+    </div>
+    <?php if (function_exists('ccc_get_brief_stage_due_display')) : ?>
+    <div class="tav-ux-stat">
+        <span class="tav-ux-stat-label"><?php esc_html_e('Stage due', 'the-admin-vault'); ?></span>
+        <span class="tav-ux-stat-value">
+            <?php echo esc_html(ccc_get_brief_stage_due_display($request_id)); ?>
             <?php if (function_exists('ccc_brief_is_stage_overdue') && ccc_brief_is_stage_overdue($request_id)) : ?>
                 <span class="tav-pipeline-overdue-badge"><?php esc_html_e('Overdue', 'the-admin-vault'); ?></span>
             <?php elseif (get_post_meta($request_id, 'sla_paused', true)) : ?>
                 <span class="tav-pipeline-paused-badge"><?php esc_html_e('Client window', 'the-admin-vault'); ?></span>
             <?php endif; ?>
-        </dd>
-        <dt><?php esc_html_e('Days in status', 'the-admin-vault'); ?></dt>
-        <dd><?php echo esc_html((string) (function_exists('ccc_get_brief_days_in_status') ? ccc_get_brief_days_in_status($request_id) : 0)); ?></dd>
-        <?php endif; ?>
-    </dl>
-    <p class="tav-text-muted tav-workspace-legend">
-        <span class="tav-field-legend tav-field-legend--inherited"><?php esc_html_e('Inherited', 'the-admin-vault'); ?></span>
-        <?php esc_html_e('from creator profile', 'the-admin-vault'); ?>
-        &middot;
-        <span class="tav-field-legend tav-field-legend--fresh"><?php esc_html_e('Fresh', 'the-admin-vault'); ?></span>
-        <?php esc_html_e('entered for this brief', 'the-admin-vault'); ?>
-    </p>
+        </span>
+    </div>
+    <div class="tav-ux-stat">
+        <span class="tav-ux-stat-label"><?php esc_html_e('Days in status', 'the-admin-vault'); ?></span>
+        <span class="tav-ux-stat-value"><?php echo esc_html((string) (function_exists('ccc_get_brief_days_in_status') ? ccc_get_brief_days_in_status($request_id) : 0)); ?></span>
+    </div>
+    <?php endif; ?>
+    <div class="tav-ux-stat">
+        <span class="tav-ux-stat-label"><?php esc_html_e('Creators needed', 'the-admin-vault'); ?></span>
+        <span class="tav-ux-stat-value"><?php echo esc_html((string) ($ranking_summary['target'] ?? 0)); ?></span>
+    </div>
+    <div class="tav-ux-stat">
+        <span class="tav-ux-stat-label"><?php esc_html_e('Client ranks', 'the-admin-vault'); ?></span>
+        <span class="tav-ux-stat-value"><?php echo esc_html((string) $ranking_size); ?></span>
+    </div>
+    <div class="tav-ux-stat">
+        <span class="tav-ux-stat-label"><?php esc_html_e('Screened', 'the-admin-vault'); ?></span>
+        <span class="tav-ux-stat-value"><?php echo esc_html((string) $screened_count); ?></span>
+    </div>
+    <?php if (function_exists('ccc_get_brief_roster_coverage')) :
+        $roster = ccc_get_brief_roster_coverage($request_id);
+        if ($roster['matched_at'] !== '') : ?>
+    <div class="tav-ux-stat">
+        <span class="tav-ux-stat-label"><?php esc_html_e('Roster coverage', 'the-admin-vault'); ?></span>
+        <span class="tav-ux-stat-value"><?php echo esc_html((string) ((int) $roster['coverage'])); ?>%</span>
+    </div>
+        <?php endif;
+    endif; ?>
+    <?php if (!empty($ranking_summary['ranked'])) : ?>
+    <div class="tav-ux-stat">
+        <span class="tav-ux-stat-label"><?php esc_html_e('Ranked', 'the-admin-vault'); ?></span>
+        <span class="tav-ux-stat-value"><?php echo esc_html((string) $ranking_summary['ranked']); ?></span>
+    </div>
+    <div class="tav-ux-stat">
+        <span class="tav-ux-stat-label"><?php esc_html_e('Cleared / in clearance', 'the-admin-vault'); ?></span>
+        <span class="tav-ux-stat-value"><?php echo esc_html(sprintf('%d / %d', (int) $ranking_summary['cleared'], (int) $ranking_summary['in_clearance'])); ?></span>
+    </div>
+    <?php endif; ?>
 </div>
+<p class="tav-text-muted tav-workspace-legend">
+    <span class="tav-workspace-legend-item">
+        <span class="tav-field-legend tav-field-legend--inherited" aria-hidden="true"></span>
+        <strong class="tav-workspace-legend-label"><?php esc_html_e('Inherited', 'the-admin-vault'); ?></strong>
+        <?php esc_html_e('from creator profile', 'the-admin-vault'); ?>
+    </span>
+    <span class="tav-workspace-legend-item">
+        <span class="tav-field-legend tav-field-legend--fresh" aria-hidden="true"></span>
+        <strong class="tav-workspace-legend-label"><?php esc_html_e('Fresh', 'the-admin-vault'); ?></strong>
+        <?php esc_html_e('entered for this brief', 'the-admin-vault'); ?>
+    </span>
+</p>
 
-<div class="tav-card tav-card--compact tav-workspace-handoff" style="margin-bottom: 1.5rem;">
-    <h2 class="tav-card-title"><?php esc_html_e('Client ranking', 'the-admin-vault'); ?></h2>
-
-    <dl class="tav-dl-inline">
-        <dt><?php esc_html_e('Creators needed (N)', 'the-admin-vault'); ?></dt>
-        <dd><?php echo esc_html((string) ($ranking_summary['target'] ?? 0)); ?></dd>
-        <dt><?php esc_html_e('Client ranks', 'the-admin-vault'); ?></dt>
-        <dd><?php echo esc_html((string) $ranking_size); ?> <span class="tav-text-muted">(<?php esc_html_e('ceil N × 1.5', 'the-admin-vault'); ?>)</span></dd>
-        <dt><?php esc_html_e('Screened', 'the-admin-vault'); ?></dt>
-        <dd><?php echo esc_html((string) $screened_count); ?></dd>
-        <?php if (function_exists('ccc_get_brief_roster_coverage')) :
-            $roster = ccc_get_brief_roster_coverage($request_id);
-            if ($roster['matched_at'] !== '') : ?>
-                <dt><?php esc_html_e('Roster coverage', 'the-admin-vault'); ?></dt>
-                <dd>
-                    <?php echo esc_html(sprintf(
-                        /* translators: 1: coverage percentage, 2: matched creators, 3: screened pool target */
-                        __('%1$d%% — %2$d matched against a pool of %3$d', 'the-admin-vault'),
-                        (int) $roster['coverage'],
-                        (int) $roster['matched'],
-                        (int) $roster['target']
-                    )); ?>
-                </dd>
-            <?php endif;
-        endif; ?>
-        <?php if (!empty($ranking_summary['ranked'])) : ?>
-            <dt><?php esc_html_e('Ranked by client', 'the-admin-vault'); ?></dt>
-            <dd><?php echo esc_html((string) $ranking_summary['ranked']); ?></dd>
-            <dt><?php esc_html_e('Cleared / in clearance / queued', 'the-admin-vault'); ?></dt>
-            <dd>
-                <?php echo esc_html(sprintf(
-                    '%d / %d / %d',
-                    (int) $ranking_summary['cleared'],
-                    (int) $ranking_summary['in_clearance'],
-                    (int) $ranking_summary['queued']
-                )); ?>
-            </dd>
-        <?php endif; ?>
-    </dl>
+<div class="tav-card tav-card--compact tav-workspace-handoff">
+    <h2 class="tav-card-title"><?php esc_html_e('Next action', 'the-admin-vault'); ?></h2>
 
     <?php if ($can_release) : ?>
         <form method="post" action="<?php echo esc_url(tav_get_dashboard_view_url('brief-workspace', ['request_id' => $request_id])); ?>">
@@ -206,6 +227,17 @@ $screened_count  = count(tav_get_brief_candidate_ids_at_stage($request_id, 'scre
         </p>
     <?php endif; ?>
 
+    <?php if ($can_edit && in_array($brief_status, ['assigned', 'screening'], true) && function_exists('ccc_auto_match_brief_roster')) : ?>
+        <form method="post" action="<?php echo esc_url(tav_get_dashboard_view_url('brief-workspace', ['request_id' => $request_id])); ?>" class="tav-workspace-roster-sync">
+            <?php wp_nonce_field('tav_brief_workspace_save', 'tav_workspace_nonce'); ?>
+            <input type="hidden" name="view" value="brief-workspace">
+            <input type="hidden" name="request_id" value="<?php echo esc_attr((string) $request_id); ?>">
+            <input type="hidden" name="workspace_panel" value="brief">
+            <p class="tav-text-muted"><?php esc_html_e('Pull newly matching roster creators onto this brief as sourced candidates.', 'the-admin-vault'); ?></p>
+            <button type="submit" name="workspace_action" value="refresh_roster_match" class="tav-btn tav-btn-secondary"><?php esc_html_e('Refresh roster matches', 'the-admin-vault'); ?></button>
+        </form>
+    <?php endif; ?>
+
     <?php if ($can_deliver) : ?>
         <form method="post" action="<?php echo esc_url(tav_get_dashboard_view_url('brief-workspace', ['request_id' => $request_id])); ?>">
             <?php wp_nonce_field('tav_brief_workspace_save', 'tav_workspace_nonce'); ?>
@@ -222,7 +254,7 @@ $screened_count  = count(tav_get_brief_candidate_ids_at_stage($request_id, 'scre
     <h2 class="tav-card-title"><?php esc_html_e('Candidates', 'the-admin-vault'); ?> (<?php echo esc_html((string) count($candidates)); ?>)</h2>
 
     <?php if (empty($candidates)) : ?>
-        <p class="tav-text-muted"><?php esc_html_e('No BriefCandidate rows yet. Roster auto-match and sourcing tools ship in a later P1 phase.', 'the-admin-vault'); ?></p>
+        <p class="tav-text-muted"><?php esc_html_e('No candidates yet. Roster matches appear here after the brief is saved. Source additional creators if coverage is short.', 'the-admin-vault'); ?></p>
     <?php else : ?>
         <div class="tav-bc-list">
             <?php foreach ($candidates as $bc) :

@@ -13,7 +13,7 @@ $pending_requests_count = tav_get_active_requests_count();
 
 <div class="tav-page-header">
     <h1 class="tav-page-title"><?php esc_html_e('Notifications', 'the-admin-vault'); ?></h1>
-    <p class="tav-page-subtitle"><?php esc_html_e('Recent activity and alerts requiring your attention', 'the-admin-vault'); ?></p>
+    <p class="tav-page-subtitle"><?php esc_html_e('Recent briefs, payments, and roster changes.', 'the-admin-vault'); ?></p>
 </div>
 
 <!-- Quick Stats -->
@@ -27,7 +27,7 @@ $pending_requests_count = tav_get_active_requests_count();
         </div>
         <div class="tav-notif-stat-content">
             <span class="tav-notif-stat-number"><?php echo esc_html($pending_requests_count); ?></span>
-            <span class="tav-notif-stat-label"><?php esc_html_e('Pending Requests', 'the-admin-vault'); ?></span>
+            <span class="tav-notif-stat-label"><?php esc_html_e('Active briefs', 'the-admin-vault'); ?></span>
         </div>
         <?php if ($pending_requests_count > 0): ?>
             <a href="<?php echo esc_url(tav_get_dashboard_view_url('requests')); ?>" class="tav-notif-stat-action">
@@ -44,11 +44,7 @@ $pending_requests_count = tav_get_active_requests_count();
 
     <div class="tav-notifications-list">
         <?php if (empty($activity_feed)): ?>
-            <div class="tav-notif-empty">
-                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-                </svg>
+            <div class="tav-empty-state tav-notif-empty">
                 <p><?php esc_html_e('No recent activity to show.', 'the-admin-vault'); ?></p>
             </div>
         <?php else: ?>
@@ -63,15 +59,20 @@ $pending_requests_count = tav_get_active_requests_count();
                     </div>
                     <?php
                     $action_url = '';
+                    $object_id  = (int) ($event['object_id'] ?? 0);
                     switch ($event['type']) {
                         case 'new_request':
                         case 'payment':
                         case 'fulfilled':
                         case 'selections':
-                            $action_url = tav_get_dashboard_view_url('requests');
+                            $action_url = $object_id
+                                ? tav_get_dashboard_view_url('brief-workspace', ['request_id' => $object_id])
+                                : tav_get_dashboard_view_url('requests');
                             break;
                         case 'new_storyteller':
-                            $action_url = tav_get_dashboard_view_url('storytellers');
+                            $action_url = $object_id
+                                ? tav_get_dashboard_view_url('edit-teller', ['post_id' => $object_id])
+                                : tav_get_dashboard_view_url('storytellers');
                             break;
                         case 'new_client':
                             $action_url = tav_get_dashboard_view_url('clients');
@@ -80,7 +81,7 @@ $pending_requests_count = tav_get_active_requests_count();
                     if ($action_url):
                     ?>
                         <a href="<?php echo esc_url($action_url); ?>" class="tav-notif-action">
-                            <?php esc_html_e('View', 'the-admin-vault'); ?>
+                            <?php esc_html_e('Open', 'the-admin-vault'); ?>
                         </a>
                     <?php endif; ?>
                 </div>
@@ -144,13 +145,13 @@ $pending_requests_count = tav_get_active_requests_count();
 .tav-notif-stat-action {
     font-size: 13px;
     font-weight: 500;
-    color: #3b82f6;
+    color: #269EB2;
     text-decoration: none;
     white-space: nowrap;
 }
 
 .tav-notif-stat-action:hover {
-    color: #2563eb;
+    color: #1f8497;
     text-decoration: underline;
 }
 
@@ -242,7 +243,7 @@ $pending_requests_count = tav_get_active_requests_count();
 .tav-notif-action {
     font-size: 13px;
     font-weight: 500;
-    color: #3b82f6;
+    color: #269EB2;
     text-decoration: none;
     padding: 6px 12px;
     border-radius: 6px;
@@ -251,8 +252,8 @@ $pending_requests_count = tav_get_active_requests_count();
 }
 
 .tav-notif-action:hover {
-    background: #eff6ff;
-    color: #2563eb;
+    background: #ecfeff;
+    color: #1f8497;
 }
 
 /* Empty State */

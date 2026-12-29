@@ -7,9 +7,9 @@ $search_query = isset($_GET['s']) ? sanitize_text_field($_GET['s']) : '';
 ?>
 
 <div class="tav-page-header">
-    <h1 class="tav-page-title"><?php esc_html_e('Clients', 'the-admin-vault'); ?></h1>
-    <div class="tav-header-actions">
-        <p class="tav-page-subtitle"><?php esc_html_e('Manage your client organizations', 'the-admin-vault'); ?></p>
+    <div>
+        <h1 class="tav-page-title"><?php esc_html_e('Clients', 'the-admin-vault'); ?></h1>
+        <p class="tav-page-subtitle"><?php esc_html_e('Active organisations, briefs per client, total billed, last engagement, and open work.', 'the-admin-vault'); ?></p>
     </div>
 </div>
 
@@ -39,13 +39,13 @@ $search_query = isset($_GET['s']) ? sanitize_text_field($_GET['s']) : '';
     <table class="tav-boutique-table tav-clients-table">
         <thead>
             <tr>
-                <th class="tav-col-sortable"><?php esc_html_e('Company Name', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
-                <th class="tav-col-sortable"><?php esc_html_e('Contact', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
-                <th class="tav-col-sortable"><?php esc_html_e('Email', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
-                <th class="tav-col-sortable"><?php esc_html_e('Requests', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
-                <th class="tav-col-sortable"><?php esc_html_e('Total Spent', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
-                <th class="tav-col-sortable"><?php esc_html_e('Join Date', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
-                <th class="tav-col-sortable"><?php esc_html_e('Status', 'the-admin-vault'); ?> <span class="tav-sort-icon">↕</span></th>
+                <th><?php esc_html_e('Organisation', 'the-admin-vault'); ?></th>
+                <th><?php esc_html_e('Contact', 'the-admin-vault'); ?></th>
+                <th><?php esc_html_e('Briefs', 'the-admin-vault'); ?></th>
+                <th><?php esc_html_e('Open briefs', 'the-admin-vault'); ?></th>
+                <th><?php esc_html_e('Total billed', 'the-admin-vault'); ?></th>
+                <th><?php esc_html_e('Last engagement', 'the-admin-vault'); ?></th>
+                <th><?php esc_html_e('Status', 'the-admin-vault'); ?></th>
                 <th class="tav-col-actions"><?php esc_html_e('Actions', 'the-admin-vault'); ?></th>
             </tr>
         </thead>
@@ -77,15 +77,38 @@ $search_query = isset($_GET['s']) ? sanitize_text_field($_GET['s']) : '';
                     $client_id = $client->ID;
                     $name = $client->display_name;
                     $email = $client->user_email;
-                    $registered = date('M j, Y', strtotime($client->user_registered));
                     
                     // Organization / Company Name
                     $org = get_user_meta($client_id, 'organization_name', true) ?: get_user_meta($client_id, 'company_name', true) ?: '—'; 
                     
-                    // Request Count
-                    $request_count = count_user_posts($client_id, 'request');
+                    $brief_ids = get_posts([
+                        'post_type'      => 'request',
+                        'author'         => $client_id,
+                        'post_status'    => 'any',
+                        'posts_per_page' => -1,
+                        'fields'         => 'ids',
+                    ]);
+                    $request_count = count($brief_ids);
+                    $closed_statuses = ['delivered', 'closed', 'cancelled', 'completed', 'archived'];
+                    $open_count = 0;
+                    $last_engagement_ts = 0;
+                    foreach ($brief_ids as $brief_id) {
+                        $brief_status = function_exists('ccc_get_request_status')
+                            ? ccc_get_request_status((int) $brief_id)
+                            : (string) get_post_meta((int) $brief_id, 'status', true);
+                        if (!in_array($brief_status, $closed_statuses, true)) {
+                            ++$open_count;
+                        }
+                        $brief_ts = (int) get_post_modified_time('U', true, (int) $brief_id);
+                        if ($brief_ts > $last_engagement_ts) {
+                            $last_engagement_ts = $brief_ts;
+                        }
+                    }
+                    $last_engagement = $last_engagement_ts > 0
+                        ? wp_date('M j, Y', $last_engagement_ts)
+                        : '—';
                     
-                    // Total Spent
+                    // Total billed
                     $total_spent = 0;
                     if (class_exists('WooCommerce')) {
                         $client_orders = wc_get_orders([
@@ -113,12 +136,13 @@ $search_query = isset($_GET['s']) ? sanitize_text_field($_GET['s']) : '';
                         </td>
                         <td>
                             <span class="tav-cell-secondary"><?php echo esc_html($name); ?></span>
-                        </td>
-                        <td>
                             <span class="tav-cell-secondary tav-cell-email-col"><?php echo esc_html($email); ?></span>
                         </td>
                         <td>
-                            <span class="tav-cell-secondary"><?php echo esc_html($request_count); ?></span>
+                            <span class="tav-cell-secondary"><?php echo esc_html((string) $request_count); ?></span>
+                        </td>
+                        <td>
+                            <span class="tav-cell-secondary"><?php echo esc_html((string) $open_count); ?></span>
                         </td>
                         <td>
                             <span class="tav-cell-primary tav-cell-amount">
@@ -126,7 +150,7 @@ $search_query = isset($_GET['s']) ? sanitize_text_field($_GET['s']) : '';
                             </span>
                         </td>
                         <td>
-                            <span class="tav-cell-secondary"><?php echo esc_html($registered); ?></span>
+                            <span class="tav-cell-secondary"><?php echo esc_html($last_engagement); ?></span>
                         </td>
                         <td>
                             <span class="tav-status-pill <?php echo esc_attr($status_class); ?>">

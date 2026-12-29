@@ -44,7 +44,7 @@ if (
 
 /* ── Defaults (Figma copy) ────────────────────────────────────── */
 $defaults = [
-    'received_subject' => "We've received your Storyteller Search Request: ID: {{request_id}}",
+    'received_subject' => "We've received your brief: ID: {{request_id}}",
     'received_body'    => "Hi {{client_name}},\n\nThank you for trusting Verified Storytellers with this brief.\n\nWe have received request {{request_id}}. Screening and clearance will run against the criteria you set. You will be asked to rank a screened shortlist before we produce the dated clearance record.\n\nCold-start elapsed time is typically about four weeks, including your ranking window and creator response time.\n\nReview the brief: {{platform_url}}/requests/{{request_id}}\n\nBest regards,\nThe Verified Storytellers Team",
     'fulfill_subject'  => 'Your screened shortlist is ready to rank',
     'fulfill_body'     => "Hi {{client_name}},\n\nThe screened shortlist for request {{request_id}} is ready. Rank the candidates in priority order — we then run clearance down that list until enough creators clear.\n\nThis is a clearance record in progress, not a talent list.\n\nOpen ranking: {{platform_url}}/rank-candidates/?request_id={{request_id}}\n\nThe Verified Storytellers Team",
@@ -53,11 +53,11 @@ $defaults = [
     'reset_subject'    => 'Your Password Reset Request for VerifiedStorytellers.com',
     'reset_body'       => "Hello,\n\nWe received a request to reset the password for your VerifiedStorytellers.com account.\n\nPlease click the link below to set a new password: {{reset_link}}\n\nIf you did not request a password reset, you can safely ignore this email.\n\nThis link will expire in 60 minutes.\n\nRegards,\nVerifiedStorytellers.com Security Team",
     'intro_subject'    => 'Introduction Request: {{project_name}}',
-    'intro_body'       => "Client {{client_name}} ({{client_email}}) has requested introductions for project: \"{{project_name}}\".\n\nSelected storytellers:\n{{storyteller_list}}\n\nPlease facilitate the warm introductions.\nAdmin link: {{admin_url}}",
+    'intro_body'       => "Client {{client_name}} ({{client_email}}) has requested introductions for project: \"{{project_name}}\".\n\nSelected creators:\n{{storyteller_list}}\n\nLog outreach and connection details in the brief workspace.\nAdmin link: {{admin_url}}",
     'enterprise_subject' => 'New Enterprise inquiry: {{project_name}}',
     'enterprise_body'    => "A client submitted an Enterprise search request.\n\nClient: {{client_name}} ({{client_email}})\nProject: {{project_name}}\nRequest ID: {{request_id}}\n\nAdmin: {{admin_url}}",
     'admin_paid_subject' => 'New Paid Request: {{project_name}}',
-    'admin_paid_body'    => "New paid request received!\n\nProject: {{project_name}}\nClient: {{client_name}} ({{client_email}})\nPackage: {{package}}\nOrder Total: {{total_amount}}\nOrder: {{order_url}}\n\nFulfill this request:\n{{fulfill_url}}",
+    'admin_paid_body'    => "New paid request received!\n\nProject: {{project_name}}\nClient: {{client_name}} ({{client_email}})\nPackage: {{package}}\nOrder Total: {{total_amount}}\nOrder: {{order_url}}\n\nOpen the brief workspace:\n{{fulfill_url}}",
 ];
 
 $fulfill_subject  = get_option('tav_email_fulfill_subject', $defaults['fulfill_subject']);
@@ -102,7 +102,7 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
 
 $tab_labels = [
     'received'    => __('Request Received', 'the-admin-vault'),
-    'fulfill'     => __('Storytellers Ready', 'the-admin-vault'),
+    'fulfill'     => __('Shortlist ready', 'the-admin-vault'),
     'payment'     => __('Payment Receipt', 'the-admin-vault'),
     'reset'       => __('Password Reset', 'the-admin-vault'),
     'intro'       => __('Introduction Request', 'the-admin-vault'),
@@ -114,7 +114,8 @@ $tab_labels = [
 <?php if (!$ccc_settings_embedded) : ?>
 <div class="tav-page-header tav-email-settings-header">
     <p class="tav-breadcrumb"><?php esc_html_e('Settings', 'the-admin-vault'); ?> &rsaquo; <?php esc_html_e('Email Templates', 'the-admin-vault'); ?></p>
-    <h1 class="tav-page-title"><?php esc_html_e('Customize Automated Email Copy', 'the-admin-vault'); ?></h1>
+    <h1 class="tav-page-title"><?php esc_html_e('Email templates', 'the-admin-vault'); ?></h1>
+    <p class="tav-page-subtitle"><?php esc_html_e('Transactional copy sent to clients. Placeholders are replaced when each email is sent.', 'the-admin-vault'); ?></p>
 </div>
 <?php endif; ?>
 
@@ -284,7 +285,7 @@ $tab_labels = [
 
         <?php if (!$ccc_settings_embedded && function_exists('tav_get_dashboard_view_url')) : ?>
             <p class="tav-email-settings-meta">
-                <a href="<?php echo esc_url(tav_get_dashboard_view_url('niches')); ?>"><?php esc_html_e('Manage storyteller niches', 'the-admin-vault'); ?></a>
+                <a href="<?php echo esc_url(tav_get_dashboard_view_url('niches')); ?>"><?php esc_html_e('Manage niches', 'the-admin-vault'); ?></a>
                 ·
                 <a href="<?php echo esc_url(tav_get_dashboard_view_url('pricing')); ?>"><?php esc_html_e('Manage package pricing', 'the-admin-vault'); ?></a>
             </p>
@@ -325,7 +326,7 @@ $tab_labels = [
         '{{client_email}}': 'client@example.org',
         '{{admin_url}}': <?php echo wp_json_encode(tav_get_dashboard_view_url('requests')); ?>,
         '{{order_url}}': <?php echo wp_json_encode(admin_url('post.php?post=123&action=edit')); ?>,
-        '{{fulfill_url}}': <?php echo wp_json_encode(tav_get_dashboard_view_url('fulfill', ['request_id' => 123])); ?>,
+        '{{fulfill_url}}': <?php echo wp_json_encode(tav_get_dashboard_view_url('brief-workspace', ['request_id' => 123])); ?>,
     };
 
     var form = document.getElementById('tav-email-settings-form');
